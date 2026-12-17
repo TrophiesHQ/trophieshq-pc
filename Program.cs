@@ -31,6 +31,7 @@ sealed class Bandeja : ApplicationContext
     readonly ToolStripMenuItem _estado, _arranque;
     readonly SynchronizationContext _ui;
     CancellationTokenSource? _parar;
+    readonly CancellationTokenSource _fim = new();
 
     const string ChaveArranque = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
@@ -62,6 +63,9 @@ sealed class Bandeja : ApplicationContext
         // precisa de pelo menos um emulador ligado; se nenhum, abre a janela dos emuladores
         if (!TemEmulador()) { AbrirEmuladores(); if (!TemEmulador()) { Sair(); return; } }
         Arrancar();
+        _ = Atualizador.Correr(_cfg.Api,
+            v => _ui.Post(_ => _icone.ShowBalloonTip(6000, "TrophiesHQ PC", T($"A atualizar para a versão {v}…", $"Updating to version {v}…"), ToolTipIcon.Info), null),
+            _fim.Token);
         // volta a registar o icone daqui a uns segundos: se a versao anterior foi fechada a forca,
         // o Windows pode apagar o nosso icone ao limpar o dela (mesmo exe e UID)
         var t = new System.Windows.Forms.Timer { Interval = 5000 };
@@ -185,6 +189,7 @@ sealed class Bandeja : ApplicationContext
     void Sair()
     {
         _parar?.Cancel();
+        _fim.Cancel();
         _icone.Visible = false;
         _icone.Dispose();
         ExitThread();

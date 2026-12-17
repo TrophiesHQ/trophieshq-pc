@@ -26,6 +26,15 @@ dotnet publish ConquistasPC.csproj -c Release -o publicar
 
 O resultado é um único `publicar\ConquistasPC.exe` (nas Releases chama-se `TrophiesHQ.exe`; é o mesmo programa).
 
+## Atualizações
+
+A partir da 0.4.6, a app atualiza-se sozinha. De 6 em 6 horas pergunta a `https://trophieshq.org` se há
+versão nova e só a instala se a assinatura conferir (ECDSA P-256; a chave pública está em
+`ChavePublica.cs`). Ver `Atualizador.cs`.
+
+Cada etiqueta `vX.Y.Z` é compilada pela GitHub Action (`.github/workflows/release.yml`), que publica a
+Release. A assinatura faz-se depois, fora do GitHub, com `scripts/assinar-pc.mjs`.
+
 ## Privacidade
 
 - A app só fala com `https://trophieshq.org`.

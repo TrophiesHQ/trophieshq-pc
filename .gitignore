@@ -2,3 +2,6 @@ bin/
 obj/
 publicar/
 *.user
+dados/
+transferir/
+*.pem

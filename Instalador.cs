@@ -26,7 +26,7 @@ static class Instalador
     static string AtalhoAntigo => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Troph" + "yHQ PC.lnk");
     static Version Esta => typeof(Instalador).Assembly.GetName().Version ?? new Version(0, 0);
 
-    static bool AInstalada() =>
+    public static bool AInstalada() =>
         string.Equals(Path.GetFullPath(Environment.ProcessPath ?? ""), Path.GetFullPath(Exe), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
@@ -53,7 +53,10 @@ static class Instalador
             Process.Start(new ProcessStartInfo(Exe) { UseShellExecute = true });
             return false;
         }
-        var r = MessageBox.Show(pergunta, "TrophiesHQ PC", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
+        // --atualizar: lancado pela versao instalada depois de verificar a assinatura (ver Atualizador.cs)
+        var r = args.Contains("--atualizar") && instalada != null
+            ? DialogResult.Yes
+            : MessageBox.Show(pergunta, "TrophiesHQ PC", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1);
         if (r == DialogResult.Cancel) return false;
         if (r == DialogResult.No) return true; // corre sem instalar
 
