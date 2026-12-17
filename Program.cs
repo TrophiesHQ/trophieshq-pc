@@ -1,0 +1,192 @@
+using System.Diagnostics;
+using Microsoft.Win32;
+using static ConquistasPC.L;
+
+namespace ConquistasPC;
+
+static class Program
+{
+    [STAThread]
+    static void Main(string[] args)
+    {
+        ApplicationConfiguration.Initialize();
+        // instala-se/atualiza-se sozinho na primeira vez (ver Instalador.cs)
+        if (!Instalador.Preparar(args)) return;
+
+        // uma so copia a correr
+        using var unico = new Mutex(true, @"Local\ConquistasPC-vigia", out var primeiro);
+        if (!primeiro) { MessageBox.Show(T("O TrophiesHQ PC já está a correr (ícone ao lado do relógio).", "TrophiesHQ PC is already running (icon next to the clock)."), "TrophiesHQ PC"); return; }
+
+        var i = Array.IndexOf(args, "--config");
+        var cfg = Config.Carregar(i >= 0 && i + 1 < args.Length ? args[i + 1] : null);
+        Application.Run(new Bandeja(cfg));
+    }
+}
+
+/// <summary>Icone ao lado do relogio, com menu, e o ciclo do vigia por tras.</summary>
+sealed class Bandeja : ApplicationContext
+{
+    readonly Config _cfg;
+    readonly NotifyIcon _icone;
+    readonly ToolStripMenuItem _estado, _arranque;
+    readonly SynchronizationContext _ui;
+    CancellationTokenSource? _parar;
+
+    const string ChaveArranque = @"Software\Microsoft\Windows\CurrentVersion\Run";
+
+    public Bandeja(Config cfg)
+    {
+        _cfg = cfg;
+        _ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
+        _estado = new ToolStripMenuItem(T("A arrancar…", "Starting…")) { Enabled = false };
+        _arranque = new ToolStripMenuItem(T("Arrancar com o Windows", "Start with Windows"), null, (_, _) => AlternarArranque()) { Checked = ArrancaComWindows() };
+        var menu = new ContextMenuStrip();
+        menu.Items.AddRange([
+            _estado,
+            new ToolStripSeparator(),
+            new ToolStripMenuItem(T("Abrir o meu perfil", "Open my profile"), null, (_, _) => AbrirPerfil()),
+            new ToolStripMenuItem(T("Emuladores…", "Emulators…"), null, (_, _) => { if (AbrirEmuladores()) Reiniciar(); }),
+            new ToolStripMenuItem(T("Ligar a outra conta…", "Connect to another account…"), null, (_, _) => { if (Ligar()) Reiniciar(); }),
+            _arranque,
+            new ToolStripMenuItem(T("Ver registo", "View log"), null, (_, _) => Abrir(Path.Combine(Config.Pasta, "vigia.log"))),
+            new ToolStripSeparator(),
+            new ToolStripMenuItem(T("Sair", "Quit"), null, (_, _) => Sair()),
+        ]);
+        _icone = new NotifyIcon { Icon = Marca.Icone(SystemInformation.SmallIconSize), Text = "TrophiesHQ PC", ContextMenuStrip = menu, Visible = true };
+        _icone.DoubleClick += (_, _) => AbrirPerfil();
+
+        OuvirPedidoDeSaida();
+        if (_cfg.Chave == null && !Ligar()) { Sair(); return; }
+
+        AutoDetetar(); // RPCS3, shadPS4 e Vita3K detetam-se sozinhos
+        // precisa de pelo menos um emulador ligado; se nenhum, abre a janela dos emuladores
+        if (!TemEmulador()) { AbrirEmuladores(); if (!TemEmulador()) { Sair(); return; } }
+        Arrancar();
+        // volta a registar o icone daqui a uns segundos: se a versao anterior foi fechada a forca,
+        // o Windows pode apagar o nosso icone ao limpar o dela (mesmo exe e UID)
+        var t = new System.Windows.Forms.Timer { Interval = 5000 };
+        t.Tick += (_, _) => { t.Dispose(); MostrarIcone(); };
+        t.Start();
+    }
+
+    void MostrarIcone()
+    {
+        if (!_icone.Visible) return;
+        _icone.Visible = false;
+        _icone.Visible = true;
+    }
+
+    /// <summary>uma instalacao nova pede para sairmos (ver Instalador.FecharInstalada)</summary>
+    void OuvirPedidoDeSaida()
+    {
+        var sinal = new EventWaitHandle(false, EventResetMode.AutoReset, Instalador.SinalSair);
+        ThreadPool.RegisterWaitForSingleObject(sinal, (_, _) => _ui.Post(_ => Sair(), null), null, Timeout.Infinite, true);
+    }
+
+    void Arrancar()
+    {
+        _parar = new CancellationTokenSource();
+        var ct = _parar.Token;
+        var emuladores = Emuladores();
+        var vigia = new Vigia(emuladores, new Api(_cfg.Api, _cfg.Chave),
+            s => _ui.Post(_ => Estado(s), null),
+            (t, jogo) => _ui.Post(_ => _icone.ShowBalloonTip(6000, T("🏆 Conquista desbloqueada", "🏆 Achievement unlocked"), $"{t.Nome}  (+{t.Pontos} pts)\n{jogo}", ToolTipIcon.None), null));
+        Registo.Escrever($"arranque: site {_cfg.Api}, conta {_cfg.Utilizador}, emuladores: {string.Join(", ", emuladores.Select(e => e.Nome))}");
+        Task.Run(async () =>
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                try { await vigia.Correr(ct); }
+                catch (OperationCanceledException) { return; }
+                catch (Recusado e) when (e.Estado == System.Net.HttpStatusCode.Unauthorized)
+                {
+                    Registo.Escrever("o site já não aceita a chave deste PC");
+                    _ui.Post(_ => { Estado(T("Desligado da conta", "Disconnected from account")); if (Ligar()) Reiniciar(); }, null);
+                    return;
+                }
+                catch (Recusado e)
+                {
+                    Registo.Escrever($"recusado: {e.Message}");
+                    _ui.Post(_ => { Estado(T("Recusado pelo site", "Refused by the site")); _icone.ShowBalloonTip(10000, "TrophiesHQ PC", T($"O site recusou este PC: {e.Message}", $"The site refused this PC: {e.Message}"), ToolTipIcon.Warning); }, null);
+                    try { await Task.Delay(TimeSpan.FromMinutes(5), ct); } catch { return; }
+                }
+            }
+        }, ct);
+    }
+
+    void Reiniciar() { _parar?.Cancel(); Arrancar(); }
+
+    void Estado(string s)
+    {
+        _estado.Text = s;
+        var t = $"TrophiesHQ PC · {s}";
+        _icone.Text = t.Length > 63 ? t[..63] : t;
+    }
+
+    bool Ligar()
+    {
+        using var j = new JanelaLigar(_cfg);
+        var ok = j.ShowDialog() == DialogResult.OK;
+        MostrarIcone();
+        return ok;
+    }
+
+    /// <summary>preenche as pastas dos emuladores ainda não configurados, por deteção automática</summary>
+    void AutoDetetar()
+    {
+        var mudou = false;
+        if (_cfg.Rpcs3 == null && Rpcs3.Detetar() is { } r) { _cfg.Rpcs3 = r; mudou = true; }
+        if (_cfg.ShadPs4 == null && ShadPs4.Detetar() is { } s) { _cfg.ShadPs4 = s; mudou = true; }
+        if (_cfg.Vita3k == null && Vita3k.Detetar() is { } v) { _cfg.Vita3k = v; mudou = true; }
+        if (mudou) _cfg.Guardar();
+    }
+
+    bool AbrirEmuladores()
+    {
+        using var j = new JanelaEmuladores(_cfg);
+        return j.ShowDialog() == DialogResult.OK;
+    }
+
+    bool TemEmulador() =>
+        (_cfg.Rpcs3Lig && Rpcs3.Valida(_cfg.Rpcs3)) ||
+        (_cfg.ShadPs4Lig && ShadPs4.Valida(_cfg.ShadPs4)) ||
+        (_cfg.Vita3kLig && Vita3k.Valida(_cfg.Vita3k));
+
+    IReadOnlyList<IEmulador> Emuladores()
+    {
+        var l = new List<IEmulador>();
+        if (_cfg.Rpcs3Lig && Rpcs3.Valida(_cfg.Rpcs3)) l.Add(new Rpcs3(_cfg.Rpcs3!));
+        if (_cfg.ShadPs4Lig && ShadPs4.Valida(_cfg.ShadPs4)) l.Add(new ShadPs4(_cfg.ShadPs4!, _cfg.ShadPs4Key));
+        if (_cfg.Vita3kLig && Vita3k.Valida(_cfg.Vita3k)) l.Add(new Vita3k(_cfg.Vita3k!));
+        return l;
+    }
+
+    void AbrirPerfil() => Abrir(_cfg.Utilizador != null ? $"{_cfg.Api.TrimEnd('/')}/u/{Uri.EscapeDataString(_cfg.Utilizador)}" : _cfg.Api);
+
+    static void Abrir(string alvo)
+    {
+        try { Process.Start(new ProcessStartInfo(alvo) { UseShellExecute = true }); } catch { }
+    }
+
+    static bool ArrancaComWindows()
+    {
+        using var k = Registry.CurrentUser.OpenSubKey(ChaveArranque);
+        return k?.GetValue("ConquistasPC") is string;
+    }
+
+    void AlternarArranque()
+    {
+        using var k = Registry.CurrentUser.CreateSubKey(ChaveArranque);
+        if (ArrancaComWindows()) k.DeleteValue("ConquistasPC", false);
+        else k.SetValue("ConquistasPC", $"\"{Environment.ProcessPath}\"");
+        _arranque.Checked = ArrancaComWindows();
+    }
+
+    void Sair()
+    {
+        _parar?.Cancel();
+        _icone.Visible = false;
+        _icone.Dispose();
+        ExitThread();
+    }
+}

@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- TrophiesHQ PC: o vigia do PC (RPCS3, shadPS4, Vita3K). Fica ao lado do relogio do Windows. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>ConquistasPC</AssemblyName>
+    <RootNamespace>ConquistasPC</RootNamespace>
+    <Version>0.4.5</Version>
+    <ApplicationIcon>TrophiesHQ.ico</ApplicationIcon>
+    <Product>TrophiesHQ PC</Product>
+    <AssemblyTitle>TrophiesHQ PC</AssemblyTitle>
+    <Description>TrophiesHQ PC: sends your RPCS3, shadPS4 and Vita3K trophies to the site.</Description>
+    <!-- um so .exe que se instala sozinho (ver Instalador.cs), com o .NET dentro -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <DebugType>none</DebugType>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>pt</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- icone da marca: do .exe (ApplicationIcon) e das janelas/bandeja (ver Marca.cs) -->
+    <EmbeddedResource Include="TrophiesHQ.ico" LogicalName="TrophiesHQ.ico" />
+  </ItemGroup>
+
+</Project>
