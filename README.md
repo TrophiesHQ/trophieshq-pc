@@ -24,7 +24,7 @@ Precisa do [.NET 10 SDK](https://dotnet.microsoft.com/download).
 dotnet publish ConquistasPC.csproj -c Release -o publicar
 ```
 
-O resultado é um único `publicar\TrophiesHQ.exe`.
+O resultado é um único `publicar\ConquistasPC.exe` (nas Releases chama-se `TrophiesHQ.exe`; é o mesmo programa).
 
 ## Privacidade
 
