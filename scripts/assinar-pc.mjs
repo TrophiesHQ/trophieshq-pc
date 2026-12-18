@@ -38,7 +38,7 @@ const privada = createPrivateKey(readFileSync(CHAVE));
 const noCs = readFileSync(CS, "utf8").match(/Spki = "([^"]+)"/)?.[1];
 if (noCs !== spki(privada)) { console.error("ChavePublica.cs nao corresponde a chave privada"); process.exit(1); }
 
-const versao = readFileSync(path.join(raiz, "ConquistasPC.csproj"), "utf8").match(/<Version>([\d.]+)<\/Version>/)[1];
+const versao = readFileSync(path.join(raiz, "TrophiesHQ.csproj"), "utf8").match(/<Version>([\d.]+)<\/Version>/)[1];
 const corpo = readFileSync(exe);
 // o .exe tem de ser mesmo desta versao (a versao do ficheiro vem do csproj)
 if (!corpo.includes(Buffer.from(`${versao}.0`, "utf16le"))) { console.error(`o .exe nao parece ser a versao ${versao}`); process.exit(1); }

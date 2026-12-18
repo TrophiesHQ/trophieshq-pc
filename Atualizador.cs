@@ -46,7 +46,7 @@ static class Atualizador
     static async Task<(string versao, string exe)?> Procurar(string api, CancellationToken ct)
     {
         using var http = new HttpClient { BaseAddress = new Uri(api.TrimEnd('/') + "/"), Timeout = TimeSpan.FromMinutes(5) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd($"ConquistasPC/{Esta.ToString(3)}");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd($"TrophiesHQ-PC/{Esta.ToString(3)}");
         var linha = (await http.GetStringAsync("api/pc/atualizacao", ct)).Trim();
         if (linha == "") return null;
         var c = linha.Split('\t');

@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 
 namespace ConquistasPC;
 
-/// <summary>Definicoes guardadas em %APPDATA%\ConquistasPC\config.json (a chave vai cifrada com o DPAPI do Windows).</summary>
+/// <summary>Definicoes guardadas em %APPDATA%\TrophiesHQ\config.json (a chave vai cifrada com o DPAPI do Windows).</summary>
 public sealed class Config
 {
     /// <summary>o site oficial; a app liga-se sempre a ele (TROPHIESHQ_SITE muda-o, so para desenvolvimento)</summary>
@@ -33,11 +33,18 @@ public sealed class Config
     public static string Pasta { get; private set; } = "";
     static string Ficheiro => Path.Combine(Pasta, "config.json");
 
+    /// <summary>pasta das definicoes ate a 0.4.6 (nome antigo da app)</summary>
+    public static string PastaAntiga => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ConquistasPC");
+
     public static Config Carregar(string? ficheiro)
     {
         Pasta = ficheiro != null
             ? Path.GetDirectoryName(Path.GetFullPath(ficheiro))!
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ConquistasPC");
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TrophiesHQ");
+        // vindo da 0.4.6 ou anterior: traz as definicoes (ligacao a conta, emuladores, registo) da pasta antiga;
+        // a chave cifrada com o DPAPI continua a abrir, porque e o mesmo utilizador do Windows
+        if (ficheiro == null && !Directory.Exists(Pasta) && File.Exists(Path.Combine(PastaAntiga, "config.json")))
+            CopiarPasta(PastaAntiga, Pasta);
         Directory.CreateDirectory(Pasta);
         Config c;
         try { c = JsonSerializer.Deserialize<Config>(File.ReadAllText(Ficheiro)) ?? new Config(); }
@@ -45,6 +52,13 @@ public sealed class Config
         var dev = Environment.GetEnvironmentVariable("TROPHIESHQ_SITE");
         c.Api = (string.IsNullOrWhiteSpace(dev) ? SitePadrao : dev.Trim()).TrimEnd('/');
         return c;
+    }
+
+    static void CopiarPasta(string de, string para)
+    {
+        Directory.CreateDirectory(para);
+        foreach (var f in Directory.GetFiles(de)) File.Copy(f, Path.Combine(para, Path.GetFileName(f)), overwrite: false);
+        foreach (var d in Directory.GetDirectories(de)) CopiarPasta(d, Path.Combine(para, Path.GetFileName(d)));
     }
 
     public void Guardar()

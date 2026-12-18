@@ -26,7 +26,7 @@ public sealed class Api : IDisposable
     public Api(string baseUrl, string? chave)
     {
         _http = new HttpClient { BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(30) };
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd($"ConquistasPC/{typeof(Api).Assembly.GetName().Version?.ToString(3)}");
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd($"TrophiesHQ-PC/{typeof(Api).Assembly.GetName().Version?.ToString(3)}");
         if (chave != null) _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", chave);
     }
 

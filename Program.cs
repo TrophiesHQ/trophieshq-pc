@@ -14,7 +14,7 @@ static class Program
         if (!Instalador.Preparar(args)) return;
 
         // uma so copia a correr
-        using var unico = new Mutex(true, @"Local\ConquistasPC-vigia", out var primeiro);
+        using var unico = new Mutex(true, @"Local\TrophiesHQ-vigia", out var primeiro);
         if (!primeiro) { MessageBox.Show(T("O TrophiesHQ PC já está a correr (ícone ao lado do relógio).", "TrophiesHQ PC is already running (icon next to the clock)."), "TrophiesHQ PC"); return; }
 
         var i = Array.IndexOf(args, "--config");
@@ -70,6 +70,8 @@ sealed class Bandeja : ApplicationContext
         // o Windows pode apagar o nosso icone ao limpar o dela (mesmo exe e UID)
         var t = new System.Windows.Forms.Timer { Interval = 5000 };
         t.Tick += (_, _) => { t.Dispose(); MostrarIcone(); };
+        // depois de a versao anterior ter saido: apaga o que resta da app com o nome antigo (ConquistasPC)
+        _ = Task.Run(async () => { await Task.Delay(TimeSpan.FromSeconds(10)); Instalador.LimparAntiga(); });
         t.Start();
     }
 
@@ -175,14 +177,14 @@ sealed class Bandeja : ApplicationContext
     static bool ArrancaComWindows()
     {
         using var k = Registry.CurrentUser.OpenSubKey(ChaveArranque);
-        return k?.GetValue("ConquistasPC") is string;
+        return k?.GetValue(Instalador.Nome) is string;
     }
 
     void AlternarArranque()
     {
         using var k = Registry.CurrentUser.CreateSubKey(ChaveArranque);
-        if (ArrancaComWindows()) k.DeleteValue("ConquistasPC", false);
-        else k.SetValue("ConquistasPC", $"\"{Environment.ProcessPath}\"");
+        if (ArrancaComWindows()) k.DeleteValue(Instalador.Nome, false);
+        else k.SetValue(Instalador.Nome, $"\"{Environment.ProcessPath}\"");
         _arranque.Checked = ArrancaComWindows();
     }
 

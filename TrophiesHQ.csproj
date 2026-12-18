@@ -7,9 +7,9 @@
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>ConquistasPC</AssemblyName>
+    <AssemblyName>TrophiesHQ</AssemblyName>
     <RootNamespace>ConquistasPC</RootNamespace>
-    <Version>0.4.6</Version>
+    <Version>0.4.7</Version>
     <ApplicationIcon>TrophiesHQ.ico</ApplicationIcon>
     <Product>TrophiesHQ PC</Product>
     <AssemblyTitle>TrophiesHQ PC</AssemblyTitle>

@@ -1,4 +1,4 @@
-# Publica uma Release quando se envia uma etiqueta vX.Y.Z (tem de ser igual a <Version> do ConquistasPC.csproj).
+# Publica uma Release quando se envia uma etiqueta vX.Y.Z (tem de ser igual a <Version> do TrophiesHQ.csproj).
 # O .exe e compilado aqui, a partir do codigo da etiqueta. A assinatura das atualizacoes automaticas
 # faz-se depois, fora do GitHub (scripts/assinar-pc.mjs), com a chave que nunca sai do PC do TrophiesHQ.
 name: Release
@@ -23,17 +23,17 @@ jobs:
       - name: Versao da etiqueta = versao do projeto
         shell: pwsh
         run: |
-          $v = ([xml](Get-Content ConquistasPC.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          $v = ([xml](Get-Content TrophiesHQ.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
           if ("v$v" -ne "${{ github.ref_name }}") { throw "etiqueta ${{ github.ref_name }} mas o csproj diz $v" }
 
       - name: Compilar
-        run: dotnet publish ConquistasPC.csproj -c Release -o publicar
+        run: dotnet publish TrophiesHQ.csproj -c Release -o publicar
 
       - name: Preparar ficheiros
         shell: pwsh
         run: |
           New-Item -ItemType Directory saida | Out-Null
-          Copy-Item publicar/ConquistasPC.exe saida/TrophiesHQ.exe
+          Copy-Item publicar/TrophiesHQ.exe saida/TrophiesHQ.exe
           $h = (Get-FileHash saida/TrophiesHQ.exe -Algorithm SHA256).Hash.ToLower()
           "$h  TrophiesHQ.exe" | Set-Content saida/SHA256SUMS.txt -Encoding ascii
 
@@ -43,15 +43,25 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $notas = @"
-          ## Instalar
+          ## Instalar (português)
           1. Descarrega ``TrophiesHQ.exe`` (em baixo, em *Assets*).
           2. Abre-o e carrega em **Sim**: instala-se e fica ao lado do relógio.
-          3. Em **Ligar conta**, cola o código que o site te dá em *Conta → Ligar consola*.
+          3. Carrega em **Obter código** e escreve o código no site, em *Conta → Ligar consola*.
 
           Se já tens o TrophiesHQ PC instalado, ele atualiza-se sozinho (a partir da 0.4.6).
 
           O Windows pode mostrar o aviso azul do SmartScreen: *Mais informações → Executar mesmo assim*.
 
-          Compilado pela GitHub Action a partir desta etiqueta. SHA-256 em ``SHA256SUMS.txt``.
+          ## Install (English)
+          1. Download ``TrophiesHQ.exe`` (below, under *Assets*).
+          2. Open it and click **Yes**: it installs itself and sits next to the clock.
+          3. Click **Get code** and type the code on the site, in *Account → Connect console*.
+
+          If TrophiesHQ PC is already installed, it updates itself (from 0.4.6 on).
+
+          Windows may show the blue SmartScreen warning: *More info → Run anyway*.
+
+          ---
+          Compilado pela GitHub Action a partir desta etiqueta · Built by the GitHub Action from this tag. SHA-256: ``SHA256SUMS.txt``.
           "@
           gh release create "${{ github.ref_name }}" saida/TrophiesHQ.exe saida/SHA256SUMS.txt --title "TrophiesHQ PC ${{ github.ref_name }}" --notes $notas

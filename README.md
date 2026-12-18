@@ -1,47 +1,48 @@
 # TrophiesHQ PC
 
-App de tabuleiro do Windows do [TrophiesHQ](https://trophieshq.org): vigia os troféus dos emuladores
-**RPCS3** (PS3), **shadPS4** (PS4) e **Vita3K** (PS Vita) e envia-os para a tua conta no site, onde são
-verificados.
+**English** · [Português](README.pt.md)
 
-*Windows tray app for [TrophiesHQ](https://trophieshq.org): watches trophies from RPCS3, shadPS4 and
-Vita3K and sends them to your account, where the server verifies them.*
+Windows tray app for [TrophiesHQ](https://trophieshq.org): it watches trophies from the **RPCS3** (PS3),
+**shadPS4** (PS4) and **Vita3K** (PS Vita) emulators and sends them to your account on the site, where
+they are verified.
 
-## Instalar
+## Install
 
-1. Descarrega `TrophiesHQ.exe` da página [Releases](../../releases).
-2. Abre-o: instala-se em `%LOCALAPPDATA%\Programs\ConquistasPC` e fica ao lado do relógio.
-3. Em **Ligar conta**, cola o código que o site te dá em *Conta → Ligar consola*.
+1. Download `TrophiesHQ.exe` from the [latest release](../../releases/latest).
+2. Open it and click **Yes**: it installs to `%LOCALAPPDATA%\Programs\TrophiesHQ` and sits next to the clock.
+3. Click **Get code**: the app shows a 6-letter code. Type it on the site, in *Account → Connect console*.
 
-O Windows pode mostrar o aviso azul do SmartScreen, porque o `.exe` não tem assinatura de código paga:
-carrega em *Mais informações → Executar mesmo assim*.
+Windows may show the blue SmartScreen warning, because the `.exe` has no paid code-signing certificate:
+click *More info → Run anyway*.
 
-## Compilar
+## Updates
 
-Precisa do [.NET 10 SDK](https://dotnet.microsoft.com/download).
+The app updates itself (since 0.4.6). Every 6 hours it asks `https://trophieshq.org` whether there is a
+new version, and only installs it if the signature checks out (ECDSA P-256; the public key is in
+`ChavePublica.cs`). See `Atualizador.cs`.
+
+Each `vX.Y.Z` tag is built by the GitHub Action (`.github/workflows/release.yml`), which publishes the
+release. Signing happens afterwards, outside GitHub, with `scripts/assinar-pc.mjs`.
+
+## Build
+
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 
 ```powershell
-dotnet publish ConquistasPC.csproj -c Release -o publicar
+dotnet publish TrophiesHQ.csproj -c Release -o publicar
 ```
 
-O resultado é um único `publicar\ConquistasPC.exe` (nas Releases chama-se `TrophiesHQ.exe`; é o mesmo programa).
+The result is a single `publicar\TrophiesHQ.exe`.
 
-## Atualizações
+The app is in English, or in Portuguese if Windows is in Portuguese. Code comments are in Portuguese.
 
-A partir da 0.4.6, a app atualiza-se sozinha. De 6 em 6 horas pergunta a `https://trophieshq.org` se há
-versão nova e só a instala se a assinatura conferir (ECDSA P-256; a chave pública está em
-`ChavePublica.cs`). Ver `Atualizador.cs`.
+## Privacy
 
-Cada etiqueta `vX.Y.Z` é compilada pela GitHub Action (`.github/workflows/release.yml`), que publica a
-Release. A assinatura faz-se depois, fora do GitHub, com `scripts/assinar-pc.mjs`.
+- The app only talks to `https://trophieshq.org`.
+- The shadPS4 *trophy key* (to read the `trophy00.trp` of PS4 games) stays on your PC only
+  (`%APPDATA%\TrophiesHQ\config.json`) and is never sent.
 
-## Privacidade
+## Licence
 
-- A app só fala com `https://trophieshq.org`.
-- A *trophy key* do shadPS4 (para ler o `trophy00.trp` dos jogos PS4) fica só no teu PC
-  (`%APPDATA%\ConquistasPC\config.json`) e nunca é enviada.
-
-## Licença
-
-[GPL-3.0](LICENSE). Créditos de terceiros em [TERCEIROS.md](TERCEIROS.md).
-Contacto: admin@trophieshq.org
+[GPL-3.0](LICENSE). Third-party credits in [TERCEIROS.md](TERCEIROS.md) (Portuguese).
+Contact: admin@trophieshq.org
