@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace ConquistasPC;
 
-public enum TipoEvento { Verificado, Batota, Rejeitado, Historico, Revisao, Rede, Info }
+public enum TipoEvento { Verificado, Batota, Rejeitado, Historico, Revisao, Rede, Info, Livre }
 
 /// <summary>uma linha da atividade (o que a app fez e o que o site respondeu)</summary>
 public sealed record Evento(DateTime Quando, TipoEvento Tipo, string Texto, string? Npwr = null);
@@ -27,6 +27,8 @@ public static class Atividade
     public static IReadOnlyList<EstadoEmulador> Emuladores { get; private set; } = [];
     public static JogoAberto? Jogo { get; private set; }
     public static string? EmuladorDoJogo { get; private set; }
+    /// <summary>ajudas na sessao do emulador do jogo aberto (modo livre): os troféus ganhos agora não contam</summary>
+    public static IReadOnlyCollection<string> Livre { get; private set; } = [];
     /// <summary>jogos cuja lista de troféus o site já tem (enviada nesta sessão)</summary>
     public static int JogosSeguidos { get; set; }
 
@@ -70,12 +72,26 @@ public static class Atividade
         else Mudou?.Invoke();
     }
 
-    public static void Agora(IReadOnlyList<EstadoEmulador> emuladores, JogoAberto? jogo, string? emulador)
+    /// <summary>codigo do modo livre (savestate, cheats, relogio:N, patch:descricao) em texto</summary>
+    public static string TextoLivre(string c) =>
+        c == "savestate" ? L.T("savestate carregado", "savestate loaded")
+        : c == "cheats" ? L.T("gestor de cheats aberto", "cheat manager opened")
+        : c.StartsWith("relogio:") ? $"Clocks scale {c[8..]}%"
+        : c.StartsWith("patch:") ? $"patch «{c[6..]}»"
+        : c;
+
+    public static void Agora(IReadOnlyList<EstadoEmulador> emuladores, JogoAberto? jogo, string? emulador, IReadOnlyCollection<string>? livre = null)
     {
         var mudouJogo = jogo?.Serial != Jogo?.Serial;
         Emuladores = emuladores;
         Jogo = jogo;
         EmuladorDoJogo = jogo == null ? null : emulador;
+        var agoraLivre = jogo == null ? [] : (IReadOnlyCollection<string>)[.. livre ?? []];
+        var novas = agoraLivre.Except(Livre).ToList();
+        Livre = agoraLivre;
+        if (novas.Count > 0)
+            Registar(TipoEvento.Livre, L.T($"Modo livre no {emulador}: {string.Join(", ", novas.Select(TextoLivre))} — os troféus ganhos nesta sessão não contam",
+                $"Free mode in {emulador}: {string.Join(", ", novas.Select(TextoLivre))} — trophies earned this session don't count"), jogo?.Npwr.FirstOrDefault());
         if (mudouJogo && jogo != null)
             Registar(TipoEvento.Info, L.T($"Jogo aberto no {emulador}: {jogo.Titulo} ({jogo.Serial})", $"Game open in {emulador}: {jogo.Titulo} ({jogo.Serial})"), jogo.Npwr.FirstOrDefault());
         else Mudou?.Invoke();

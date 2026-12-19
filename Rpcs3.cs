@@ -10,6 +10,9 @@ namespace ConquistasPC;
 ///    "commId = { data='NPWR01199', ... num=0" e "SYS: Stopping emulator";
 ///    e os desbloqueios feitos PELO JOGO: "sceNpTrophyUnlockTrophy(... trophyId=N" / "Trophy N unlocked" /
 ///    "platinum trophy (ID = N)". Um troféu escrito à mão no TROPUSR.DAT (ou pelo gestor de troféus) não passa aqui;
+///    e o "modo livre" (como o softcore do RetroAchievements): savestate carregado ("SYS: Path: ….SAVESTAT"),
+///    gestor de cheats ("Cheat: "), patch que nao e so grafico/desempenho ("PAT: Applied patch (… description='…'")
+///    ou "Clocks scale" abaixo de 100. Continuar uma sessao suspensa (o RPCS3 esconde o savestate com "used_") nao conta;
 ///  - dev_hdd0\home\*\trophy\NPWRxxxxx_00\ (TROPUSR.DAT, TROPCONF.SFM, ICON0.PNG, TROPnnn.PNG).
 /// </summary>
 public sealed partial class Rpcs3(string raiz) : IEmulador
@@ -26,6 +29,11 @@ public sealed partial class Rpcs3(string raiz) : IEmulador
     // desbloqueios vistos no log nesta sessao (sobrevivem ao "Stopping emulator": o troféu pode ser gravado mesmo no fim)
     readonly HashSet<int> _desbloqueios = [];
     readonly HashSet<string> _npwrSessao = [];
+    // ajudas vistas nesta sessao (codigos para o site: savestate, cheats, relogio:N, patch:descricao)
+    readonly SortedSet<string> _livre = new(StringComparer.Ordinal);
+    bool _savestateNovo;
+
+    public IReadOnlyCollection<string> Livre => _livre;
 
     public static bool Valida(string? pasta) =>
         !string.IsNullOrEmpty(pasta) && File.Exists(Path.Combine(pasta, "rpcs3.exe")) && Directory.Exists(Path.Combine(pasta, "dev_hdd0"));
@@ -63,6 +71,14 @@ public sealed partial class Rpcs3(string raiz) : IEmulador
     [GeneratedRegex(@"sceNpTrophyUnlockTrophy\(context=0x[0-9a-fA-F]+, handle=0x[0-9a-fA-F]+, trophyId=(\d+)")] private static partial Regex ReDesbloqueio();
     [GeneratedRegex(@"sceNpTrophy: Trophy (\d+) unlocked")] private static partial Regex ReDesbloqueado();
     [GeneratedRegex(@"platinum trophy \(ID = (\d+)\)")] private static partial Regex RePlatina();
+    [GeneratedRegex(@"SYS: (?:Path: |Emulator::BootGame: path=').*\.SAVESTAT", RegexOptions.IgnoreCase)] private static partial Regex ReSavestate();
+    [GeneratedRegex(@"SYS: Savestate has been moved \(hidden\)")] private static partial Regex ReSuspensao();
+    [GeneratedRegex(@"[\\/]used_[^\\/]*\.SAVESTAT", RegexOptions.IgnoreCase)] private static partial Regex ReSavestateUsado();
+    [GeneratedRegex(@"PAT: (?:Applied|Failed to apply) patch \(hash='[^']*', description='(.*?)', author='.*\(<- (\d+)")] private static partial Regex RePatch();
+    [GeneratedRegex(@"^\S+ [\d:.]+ (?:\{[^}]*\} )?Cheat: ")] private static partial Regex ReCheat();
+    [GeneratedRegex(@"^\s+Clocks scale: (\d+)\s*$")] private static partial Regex ReRelogio();
+    /// <summary>patches so de graficos/desempenho/correcoes, que nao ajudam a jogar (podem ficar ligados)</summary>
+    [GeneratedRegex(@"fps|frame ?rate|frame ?limit|resolution|widescreen|16:9|21:9|ultra ?wide|aspect|blur|bloom|depth of field|\bdof\b|v-?sync|anti-?alias|\b[fms]aa\b|\bmsaa\b|shadow|\bfov\b|field of view|\bhud\b|intro|logo|splash|crash|freeze|stutter|softlock|\blod\b|draw distance|texture|lighting|gamma|brightness|chromatic|film grain|vignette|sharpen|letterbox|black bars|performance|\bfps\b|\bhz\b", RegexOptions.IgnoreCase)] private static partial Regex RePatchGrafico();
 
     /// <summary>le o que o RPCS3 escreveu no log desde a ultima vez e devolve o jogo aberto (ou null)</summary>
     public JogoAberto? Atualizar()
@@ -92,7 +108,7 @@ public sealed partial class Rpcs3(string raiz) : IEmulador
     }
 
     void Limpar() { _serial = null; _titulo = null; _npwr.Clear(); }
-    void NovaSessao() { _desbloqueios.Clear(); _npwrSessao.Clear(); }
+    void NovaSessao() { _desbloqueios.Clear(); _npwrSessao.Clear(); _livre.Clear(); _savestateNovo = false; }
 
     void Linha(string l)
     {
@@ -104,6 +120,26 @@ public sealed partial class Rpcs3(string raiz) : IEmulador
                 if (int.TryParse(m.Groups[1].Value, out var id) && id is >= 0 and < 1024) _desbloqueios.Add(id);
                 return;
             }
+        }
+        if ((m = ReSavestate().Match(l)).Success)
+        {
+            _livre.Add("savestate");
+            // um savestate ja usado (used_…) e sempre um savestate carregado; um novo pode ser so continuar uma suspensao
+            _savestateNovo = !ReSavestateUsado().IsMatch(l);
+            return;
+        }
+        if (ReSuspensao().IsMatch(l)) { if (_savestateNovo) _livre.Remove("savestate"); _savestateNovo = false; return; }
+        if ((m = RePatch().Match(l)).Success)
+        {
+            var desc = m.Groups[1].Value.Trim();
+            if (m.Groups[2].Value != "0" && !RePatchGrafico().IsMatch(desc)) _livre.Add("patch:" + (desc.Length > 80 ? desc[..80] : desc));
+            return;
+        }
+        if (ReCheat().IsMatch(l)) { _livre.Add("cheats"); return; }
+        if ((m = ReRelogio().Match(l)).Success)
+        {
+            if (int.TryParse(m.Groups[1].Value, out var escala) && escala < 100) _livre.Add($"relogio:{escala}");
+            return;
         }
         if (ReParou().IsMatch(l)) { Limpar(); return; }
         if (ReArranque().IsMatch(l)) { Limpar(); NovaSessao(); return; }
@@ -147,6 +183,7 @@ public sealed partial class Rpcs3(string raiz) : IEmulador
                 "TROPCONF.SFM",
                 Path.Combine(pasta, "TROPCONF.SFM"),
                 Imagens.DePasta(pasta),
-                _npwrSessao.Contains(npwr) ? [.. _desbloqueios] : []);
+                _npwrSessao.Contains(npwr) ? [.. _desbloqueios] : [],
+                [.. _livre]);
     }
 }

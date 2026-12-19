@@ -28,6 +28,14 @@ nova e espera que carregues em **Instalar**.
 Cada etiqueta `vX.Y.Z` é compilada pela GitHub Action (`.github/workflows/release.yml`), que publica a
 Release. A assinatura faz-se depois, fora do GitHub, com `scripts/assinar-pc.mjs`.
 
+## Jogo limpo (RPCS3)
+
+Um troféu PS3 só conta se o log do RPCS3 mostrar o próprio jogo a desbloqueá-lo. Troféus escritos no
+`TROPUSR.DAT` à mão ou com uma ferramenta de troféus ficam marcados como batota. Tal como no modo hardcore do
+RetroAchievements, troféus ganhos numa sessão com um savestate carregado, o gestor de cheats, um patch que
+ajuda a jogar (patches de gráficos ou desempenho, como 60 FPS ou resolução, podem ficar) ou `Clocks scale`
+abaixo de 100 ficam em "modo livre" e não contam. Continuar uma sessão suspensa não conta como ajuda. Ver `Rpcs3.cs`.
+
 ## Compilar
 
 Precisa do [.NET 10 SDK](https://dotnet.microsoft.com/download).

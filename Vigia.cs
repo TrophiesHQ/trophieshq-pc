@@ -6,7 +6,7 @@ namespace ConquistasPC;
 ///  - 1.a vez que ve um jogo: tira a "fotografia" e o que ja estava ganho fica historico;
 ///  - troféu novo com o jogo desse NPWR aberto no emulador: verificado; senao: rejeitado.
 /// </summary>
-public sealed class Vigia(IReadOnlyList<IEmulador> emuladores, Api api, Action<string> estado, Action<Verificado, string> trofeu, Action<Verificado, string>? batota = null)
+public sealed class Vigia(IReadOnlyList<IEmulador> emuladores, Api api, Action<string> estado, Action<Verificado, string> trofeu, Action<Verificado, string>? batota = null, Action<Verificado, string>? livre = null)
 {
     readonly Dictionary<string, (long Tam, DateTime Mudou)> _vistos = [];
     readonly HashSet<string> _catalogos = [];
@@ -43,6 +43,7 @@ public sealed class Vigia(IReadOnlyList<IEmulador> emuladores, Api api, Action<s
         var correAlgum = false;
         JogoAberto? jogo = null;
         string? nomeAtivo = null;
+        IReadOnlyCollection<string> livreAtivo = [];
         var estados = new List<EstadoEmulador>();
         foreach (var e in emuladores)
         {
@@ -52,7 +53,7 @@ public sealed class Vigia(IReadOnlyList<IEmulador> emuladores, Api api, Action<s
             correAlgum = true;
             nomeAtivo ??= e.Nome;
             var lido = e.Atualizar();
-            if (lido != null && jogo == null) { jogo = lido; nomeAtivo = e.Nome; }
+            if (lido != null && jogo == null) { jogo = lido; nomeAtivo = e.Nome; livreAtivo = e.Livre; }
         }
         if (jogo != null) { _ultimoJogo = jogo; _jogoAte = agora + Folga; }
         var jogoProgresso = jogo ?? (agora < _jogoAte ? _ultimoJogo : null);
@@ -71,7 +72,7 @@ public sealed class Vigia(IReadOnlyList<IEmulador> emuladores, Api api, Action<s
                 : L.T($"A jogar {jogo.Titulo}", $"Playing {jogo.Titulo}"));
         }
 
-        Atividade.Agora(estados, jogo, nomeAtivo);
+        Atividade.Agora(estados, jogo, nomeAtivo, livreAtivo);
 
         foreach (var e in emuladores)
             foreach (var fonte in e.Fontes())
@@ -94,7 +95,7 @@ public sealed class Vigia(IReadOnlyList<IEmulador> emuladores, Api api, Action<s
 
         var dados = Fich.Ler(f.FullName);
         if (dados == null) return;
-        var r = await api.Progresso(fonte.Npwr, dados, jogoProgresso, fonte.Log);
+        var r = await api.Progresso(fonte.Npwr, dados, jogoProgresso, fonte.Log, fonte.Livre);
         _vistos[fonte.Npwr] = (f.Length, f.LastWriteTimeUtc);
         var titulo = _titulos.GetValueOrDefault(fonte.Npwr, fonte.Npwr);
         if (r.Fotografia)
@@ -105,6 +106,7 @@ public sealed class Vigia(IReadOnlyList<IEmulador> emuladores, Api api, Action<s
         }
         var batotas = (r.Batota ?? []).Select(b => b.Trofeu).ToHashSet();
         var verificados = (r.Verificados ?? []).Select(v => v.Trofeu).ToHashSet();
+        batotas.UnionWith((r.Livre ?? []).Select(b => b.Trofeu));
         foreach (var d in r.Detetados ?? [])
         {
             if (d.Suspeito != null) Registo.Escrever($"{fonte.Npwr}: troféu {d.Trofeu} em revisão ({d.Suspeito})");
@@ -118,6 +120,13 @@ public sealed class Vigia(IReadOnlyList<IEmulador> emuladores, Api api, Action<s
             Registo.Escrever($"{fonte.Npwr}: troféu {t.Trofeu} NÃO aceite: desbloqueado fora do jogo ({t.Nome})");
             Atividade.Registar(TipoEvento.Batota, L.T($"{t.Nome} ({titulo}) não aceite — desbloqueado fora do jogo", $"{t.Nome} ({titulo}) not accepted — unlocked outside the game"), fonte.Npwr);
             batota?.Invoke(t, titulo);
+        }
+        foreach (var t in r.Livre ?? [])
+        {
+            Registo.Escrever($"{fonte.Npwr}: troféu {t.Trofeu} não conta: ganho em modo livre ({t.Nome})");
+            Atividade.Registar(TipoEvento.Livre, L.T($"{t.Nome} ({titulo}) não conta — ganho em modo livre (savestate, cheats ou patches)",
+                $"{t.Nome} ({titulo}) doesn't count — earned in free mode (savestate, cheats or patches)"), fonte.Npwr);
+            livre?.Invoke(t, titulo);
         }
         foreach (var t in r.Verificados ?? [])
         {

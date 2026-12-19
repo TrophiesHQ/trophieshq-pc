@@ -168,7 +168,10 @@ sealed class JanelaAtividade : Form
             : $"{j.Titulo}  ({j.Serial}{(j.Npwr.Count > 0 ? " · " + string.Join(", ", j.Npwr) : "")})  ·  {Atividade.EmuladorDoJogo}";
         _jogo.ForeColor = j == null ? Cinza : ForeColor;
 
-        (_verificacao.Text, _verificacao.ForeColor) = Atividade.EmuladorDoJogo switch
+        (_verificacao.Text, _verificacao.ForeColor) = Atividade.Livre.Count > 0
+            ? (T($"⚠ modo livre: {string.Join(", ", Atividade.Livre.Select(Atividade.TextoLivre))} — os troféus ganhos nesta sessão não contam. Fecha o jogo e volta a abri-lo sem ajudas.",
+                 $"⚠ free mode: {string.Join(", ", Atividade.Livre.Select(Atividade.TextoLivre))} — trophies earned this session don't count. Close the game and open it again without help."), Laranja)
+            : Atividade.EmuladorDoJogo switch
         {
             "RPCS3" => (T("✓ com o jogo aberto e pelo log do RPCS3 (troféus escritos fora do jogo não são aceites)",
                           "✓ with the game open and through the RPCS3 log (trophies written outside the game are not accepted)"), Verde),
@@ -222,6 +225,7 @@ sealed class JanelaAtividade : Form
                 TipoEvento.Batota => (T("⚠ Não aceite", "⚠ Not accepted"), Vermelho),
                 TipoEvento.Rejeitado => (T("✕ Rejeitado", "✕ Rejected"), Vermelho),
                 TipoEvento.Revisao => (T("⏳ Em revisão", "⏳ Under review"), Laranja),
+                TipoEvento.Livre => (T("⚠ Modo livre", "⚠ Free mode"), Laranja),
                 TipoEvento.Historico => (T("⏱ Histórico", "⏱ Historical"), Cinza),
                 TipoEvento.Rede => (T("📡 Ligação", "📡 Connection"), Cinza),
                 _ => (T("ℹ Info", "ℹ Info"), Cinza),

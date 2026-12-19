@@ -113,7 +113,10 @@ sealed class Bandeja : ApplicationContext
             (t, jogo) => _ui.Post(_ => _icone.ShowBalloonTip(6000, T("🏆 Conquista desbloqueada", "🏆 Achievement unlocked"), $"{t.Nome}  (+{t.Pontos} pts)\n{jogo}", ToolTipIcon.None), null),
             (t, jogo) => _ui.Post(_ => _icone.ShowBalloonTip(12000, T("⚠ Troféu não aceite", "⚠ Trophy not accepted"),
                 T($"{t.Nome} ({jogo}) foi desbloqueado fora do jogo e não conta. Repõe os troféus do jogo no emulador e ganha-o a jogar.",
-                  $"{t.Nome} ({jogo}) was unlocked outside the game and doesn't count. Reset the game's trophies in the emulator and earn it by playing."), ToolTipIcon.Warning), null));
+                  $"{t.Nome} ({jogo}) was unlocked outside the game and doesn't count. Reset the game's trophies in the emulator and earn it by playing."), ToolTipIcon.Warning), null),
+            (t, jogo) => _ui.Post(_ => _icone.ShowBalloonTip(12000, T("⚠ Troféu não conta (modo livre)", "⚠ Trophy doesn't count (free mode)"),
+                T($"{t.Nome} ({jogo}) foi ganho com savestate, cheats ou patches. Para contar, repõe os troféus do jogo e ganha-o sem ajudas.",
+                  $"{t.Nome} ({jogo}) was earned with a savestate, cheats or patches. To count, reset the game's trophies and earn it without help."), ToolTipIcon.Warning), null));
         Registo.Escrever($"arranque: site {_cfg.Api}, conta {_cfg.Utilizador}, emuladores: {string.Join(", ", emuladores.Select(e => e.Nome))}");
         Task.Run(async () =>
         {

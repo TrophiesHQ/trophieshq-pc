@@ -18,7 +18,8 @@ public sealed record FonteTrofeus(
     string NomeCatalogo,
     string Catalogo,
     IReadOnlyDictionary<string, string> Imagens,
-    IReadOnlyCollection<int>? Log = null);
+    IReadOnlyCollection<int>? Log = null,
+    IReadOnlyCollection<string>? Livre = null);
 
 /// <summary>
 /// Um emulador que o vigia sabe ler (RPCS3, shadPS4, … e, mais tarde, Vita3K).
@@ -34,6 +35,9 @@ public interface IEmulador
 
     /// <summary>jogo aberto agora (tirado do log), ou null</summary>
     JogoAberto? Atualizar();
+
+    /// <summary>ajudas vistas na sessao atual (savestate, cheats, patches…): os troféus ganhos com elas não contam</summary>
+    IReadOnlyCollection<string> Livre => [];
 
     /// <summary>as fontes de troféus deste emulador (uma por NPWR com dados)</summary>
     IEnumerable<FonteTrofeus> Fontes();
