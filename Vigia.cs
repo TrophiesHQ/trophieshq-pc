@@ -28,8 +28,8 @@ public sealed class Vigia(IReadOnlyList<IEmulador> emuladores, Api api, Action<s
                 await Volta();
             }
             catch (Recusado) { throw; }
-            catch (HttpRequestException e) { estado(L.T("Sem ligação ao site", "Can't reach the site")); Registo.Escrever($"rede: {e.Message}"); await Task.Delay(8000, ct); }
-            catch (TaskCanceledException) when (!ct.IsCancellationRequested) { estado(L.T("Sem ligação ao site (tempo esgotado)", "Can't reach the site (timed out)")); }
+            catch (HttpRequestException e) { estado(L.T("Sem ligação ao site", "Can't reach the site")); Registo.Escrever($"rede: {e.Message}"); Atividade.SemSite(e.Message); await Task.Delay(8000, ct); }
+            catch (TaskCanceledException) when (!ct.IsCancellationRequested) { estado(L.T("Sem ligação ao site (tempo esgotado)", "Can't reach the site (timed out)")); Atividade.SemSite(L.T("tempo esgotado", "timed out")); }
             catch (Exception e) { Registo.Escrever($"erro: {e}"); }
             await Task.Delay(2000, ct);
         }
@@ -43,9 +43,12 @@ public sealed class Vigia(IReadOnlyList<IEmulador> emuladores, Api api, Action<s
         var correAlgum = false;
         JogoAberto? jogo = null;
         string? nomeAtivo = null;
+        var estados = new List<EstadoEmulador>();
         foreach (var e in emuladores)
         {
-            if (!e.AAcorrer()) continue;
+            var aberto = e.AAcorrer();
+            estados.Add(new EstadoEmulador(e.Nome, aberto));
+            if (!aberto) continue;
             correAlgum = true;
             nomeAtivo ??= e.Nome;
             var lido = e.Atualizar();
@@ -59,6 +62,7 @@ public sealed class Vigia(IReadOnlyList<IEmulador> emuladores, Api api, Action<s
         if (chave != _chaveEstado || agora - _ultimoEstado > TimeSpan.FromSeconds(5))
         {
             await api.Estado(correAlgum, jogo, nomeAtivo);
+            Atividade.SiteRespondeu();
             _ultimoEstado = agora;
             _chaveEstado = chave;
             estado(
@@ -66,6 +70,8 @@ public sealed class Vigia(IReadOnlyList<IEmulador> emuladores, Api api, Action<s
                 : jogo == null ? L.T($"{nomeAtivo} aberto, sem jogo", $"{nomeAtivo} open, no game")
                 : L.T($"A jogar {jogo.Titulo}", $"Playing {jogo.Titulo}"));
         }
+
+        Atividade.Agora(estados, jogo, nomeAtivo);
 
         foreach (var e in emuladores)
             foreach (var fonte in e.Fontes())
@@ -90,18 +96,34 @@ public sealed class Vigia(IReadOnlyList<IEmulador> emuladores, Api api, Action<s
         if (dados == null) return;
         var r = await api.Progresso(fonte.Npwr, dados, jogoProgresso, fonte.Log);
         _vistos[fonte.Npwr] = (f.Length, f.LastWriteTimeUtc);
-        if (r.Fotografia) Registo.Escrever($"{fonte.Npwr}: primeira vez ({r.Ganhos} já ganhos ficam como histórico)");
+        var titulo = _titulos.GetValueOrDefault(fonte.Npwr, fonte.Npwr);
+        if (r.Fotografia)
+        {
+            Registo.Escrever($"{fonte.Npwr}: primeira vez ({r.Ganhos} já ganhos ficam como histórico)");
+            Atividade.Registar(TipoEvento.Historico, L.T($"{titulo}: primeira vez — {r.Ganhos} troféus já ganhos ficam como histórico",
+                $"{titulo}: first time — {r.Ganhos} trophies already earned are kept as historical"), fonte.Npwr);
+        }
+        var batotas = (r.Batota ?? []).Select(b => b.Trofeu).ToHashSet();
+        var verificados = (r.Verificados ?? []).Select(v => v.Trofeu).ToHashSet();
         foreach (var d in r.Detetados ?? [])
+        {
             if (d.Suspeito != null) Registo.Escrever($"{fonte.Npwr}: troféu {d.Trofeu} em revisão ({d.Suspeito})");
+            if (d.Estado != "rejeitado" || batotas.Contains(d.Trofeu) || verificados.Contains(d.Trofeu)) continue;
+            Atividade.Registar(d.Suspeito != null ? TipoEvento.Revisao : TipoEvento.Rejeitado, d.Suspeito != null
+                ? L.T($"{titulo}: troféu #{d.Trofeu} à espera do administrador ({d.Suspeito})", $"{titulo}: trophy #{d.Trofeu} waiting for the administrator ({d.Suspeito})")
+                : L.T($"{titulo}: troféu #{d.Trofeu} rejeitado — apareceu com outro jogo aberto", $"{titulo}: trophy #{d.Trofeu} rejected — it appeared while another game was open"), fonte.Npwr);
+        }
         foreach (var t in r.Batota ?? [])
         {
             Registo.Escrever($"{fonte.Npwr}: troféu {t.Trofeu} NÃO aceite: desbloqueado fora do jogo ({t.Nome})");
-            batota?.Invoke(t, _titulos.GetValueOrDefault(fonte.Npwr, fonte.Npwr));
+            Atividade.Registar(TipoEvento.Batota, L.T($"{t.Nome} ({titulo}) não aceite — desbloqueado fora do jogo", $"{t.Nome} ({titulo}) not accepted — unlocked outside the game"), fonte.Npwr);
+            batota?.Invoke(t, titulo);
         }
         foreach (var t in r.Verificados ?? [])
         {
             Registo.Escrever($"{fonte.Npwr}: troféu {t.Trofeu} verificado ({t.Nome}, +{t.Pontos})");
-            trofeu(t, _titulos.GetValueOrDefault(fonte.Npwr, fonte.Npwr));
+            Atividade.Registar(TipoEvento.Verificado, L.T($"{t.Nome} ({titulo}) verificado, +{t.Pontos} pts", $"{t.Nome} ({titulo}) verified, +{t.Pontos} pts"), fonte.Npwr);
+            trofeu(t, titulo);
         }
     }
 
@@ -120,6 +142,7 @@ public sealed class Vigia(IReadOnlyList<IEmulador> emuladores, Api api, Action<s
             catch (HttpRequestException e) { Registo.Escrever($"{fonte.Npwr}: imagem {nome} recusada: {e.Message}"); }
         }
         _catalogos.Add(fonte.Npwr);
+        Atividade.JogosSeguidos = _catalogos.Count;
         Registo.Escrever($"{fonte.Npwr}: catálogo enviado ({r.Titulo}, {r.Conquistas} troféus, {r.Faltam?.Count ?? 0} imagens)");
         return true;
     }

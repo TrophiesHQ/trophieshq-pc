@@ -31,6 +31,7 @@ sealed class Bandeja : ApplicationContext
     readonly ToolStripMenuItem _estado, _arranque;
     readonly SynchronizationContext _ui;
     CancellationTokenSource? _parar;
+    JanelaAtividade? _janela;
     readonly CancellationTokenSource _fim = new();
 
     const string ChaveArranque = @"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -42,7 +43,10 @@ sealed class Bandeja : ApplicationContext
         _estado = new ToolStripMenuItem(T("A arrancar…", "Starting…")) { Enabled = false };
         _arranque = new ToolStripMenuItem(T("Arrancar com o Windows", "Start with Windows"), null, (_, _) => AlternarArranque()) { Checked = ArrancaComWindows() };
         var menu = new ContextMenuStrip();
+        var abrirJanela = new ToolStripMenuItem(T("Abrir TrophiesHQ", "Open TrophiesHQ"), null, (_, _) => AbrirJanela());
+        abrirJanela.Font = new Font(abrirJanela.Font, FontStyle.Bold);
         menu.Items.AddRange([
+            abrirJanela,
             _estado,
             new ToolStripSeparator(),
             new ToolStripMenuItem(T("Abrir o meu perfil", "Open my profile"), null, (_, _) => AbrirPerfil()),
@@ -54,7 +58,7 @@ sealed class Bandeja : ApplicationContext
             new ToolStripMenuItem(T("Sair", "Quit"), null, (_, _) => Sair()),
         ]);
         _icone = new NotifyIcon { Icon = Marca.Icone(SystemInformation.SmallIconSize), Text = "TrophiesHQ PC", ContextMenuStrip = menu, Visible = true };
-        _icone.DoubleClick += (_, _) => AbrirPerfil();
+        _icone.DoubleClick += (_, _) => AbrirJanela();
 
         OuvirPedidoDeSaida();
         if (_cfg.Chave == null && !Ligar()) { Sair(); return; }
@@ -125,6 +129,21 @@ sealed class Bandeja : ApplicationContext
 
     void Reiniciar() { _parar?.Cancel(); Arrancar(); }
 
+    /// <summary>a janela com o estado e a atividade (uma só; se já estiver aberta, vem para a frente)</summary>
+    void AbrirJanela()
+    {
+        if (_janela is { IsDisposed: false })
+        {
+            if (_janela.WindowState == FormWindowState.Minimized) _janela.WindowState = FormWindowState.Normal;
+            _janela.Activate();
+            return;
+        }
+        _janela = new JanelaAtividade(_cfg, () => { if (AbrirEmuladores()) Reiniciar(); });
+        _janela.FormClosed += (_, _) => _janela = null;
+        _janela.Show();
+        _janela.Activate();
+    }
+
     void Estado(string s)
     {
         _estado.Text = s;
@@ -193,6 +212,7 @@ sealed class Bandeja : ApplicationContext
 
     void Sair()
     {
+        _janela?.Close();
         _parar?.Cancel();
         _fim.Cancel();
         _icone.Visible = false;
