@@ -8,6 +8,8 @@ public sealed record JogoAberto(string Serial, string Titulo, IReadOnlyList<stri
 /// <summary>
 /// Uma fonte de troféus de um jogo: o ficheiro de progresso a vigiar, o catálogo
 /// (com o nome que o servidor espera no pacote) e as imagens (nome do site -> caminho).
+/// Log: troféus que o próprio emulador escreveu no log que o jogo desbloqueou nesta sessão
+/// (só o RPCS3; null = este emulador não o diz). O servidor põe em revisão os que não estiverem lá.
 /// </summary>
 public sealed record FonteTrofeus(
     string Npwr,
@@ -15,7 +17,8 @@ public sealed record FonteTrofeus(
     string Progresso,
     string NomeCatalogo,
     string Catalogo,
-    IReadOnlyDictionary<string, string> Imagens);
+    IReadOnlyDictionary<string, string> Imagens,
+    IReadOnlyCollection<int>? Log = null);
 
 /// <summary>
 /// Um emulador que o vigia sabe ler (RPCS3, shadPS4, … e, mais tarde, Vita3K).

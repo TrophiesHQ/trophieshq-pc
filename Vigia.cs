@@ -83,13 +83,16 @@ public sealed class Vigia(IReadOnlyList<IEmulador> emuladores, Api api, Action<s
         if (!f.Exists) return;
         if (_vistos.TryGetValue(fonte.Npwr, out var v) && v.Tam == f.Length && v.Mudou == f.LastWriteTimeUtc) return;
         // o emulador pode estar a meio de escrever: espera que fique quieto
-        if (agora - f.LastWriteTimeUtc < TimeSpan.FromMilliseconds(700)) return;
+        // (com log: mais tempo, para o RPCS3 ter despejado a linha do desbloqueio no ficheiro de log)
+        if (agora - f.LastWriteTimeUtc < TimeSpan.FromMilliseconds(fonte.Log != null ? 3000 : 700)) return;
 
         var dados = Fich.Ler(f.FullName);
         if (dados == null) return;
-        var r = await api.Progresso(fonte.Npwr, dados, jogoProgresso);
+        var r = await api.Progresso(fonte.Npwr, dados, jogoProgresso, fonte.Log);
         _vistos[fonte.Npwr] = (f.Length, f.LastWriteTimeUtc);
         if (r.Fotografia) Registo.Escrever($"{fonte.Npwr}: primeira vez ({r.Ganhos} já ganhos ficam como histórico)");
+        foreach (var d in r.Detetados ?? [])
+            if (d.Suspeito != null) Registo.Escrever($"{fonte.Npwr}: troféu {d.Trofeu} em revisão ({d.Suspeito})");
         foreach (var t in r.Verificados ?? [])
         {
             Registo.Escrever($"{fonte.Npwr}: troféu {t.Trofeu} verificado ({t.Nome}, +{t.Pontos})");

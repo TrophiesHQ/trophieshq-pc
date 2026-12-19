@@ -14,7 +14,8 @@ public sealed class Recusado(HttpStatusCode estado, string mensagem) : Exception
 }
 
 public sealed record Verificado(string Npwr, int Trofeu, string Nome, int Pontos);
-public sealed record RespostaProgresso(bool Fotografia, int Ganhos, List<Verificado>? Verificados);
+public sealed record Detetado(int Trofeu, string Estado, string? Suspeito);
+public sealed record RespostaProgresso(bool Fotografia, int Ganhos, List<Verificado>? Verificados, List<Detetado>? Detetados = null);
 public sealed record RespostaCatalogo(string? Titulo, int Conquistas, List<string>? Faltam);
 
 /// <summary>Fala com o site: as mesmas rotas que o vigia da PS5 usa (/api/vigia/...).</summary>
@@ -86,10 +87,11 @@ public sealed class Api : IDisposable
         await Ler<JsonElement>(r);
     }
 
-    public async Task<RespostaProgresso> Progresso(string npwr, byte[] tropusr, JogoAberto? jogo)
+    public async Task<RespostaProgresso> Progresso(string npwr, byte[] tropusr, JogoAberto? jogo, IReadOnlyCollection<int>? log = null)
     {
         var q = $"api/vigia/progresso?npwr={npwr}";
         if (jogo != null) q += $"&jogo={Uri.EscapeDataString(jogo.Serial)}&npwr_jogo={string.Join(',', jogo.Npwr)}";
+        if (log != null) q += $"&log={string.Join(',', log.Order())}";
         using var c = new ByteArrayContent(tropusr);
         using var r = await _http.PostAsync(q, c);
         return await Ler<RespostaProgresso>(r);

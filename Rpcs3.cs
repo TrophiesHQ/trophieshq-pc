@@ -8,6 +8,8 @@ namespace ConquistasPC;
 /// Le o RPCS3 sem mexer em nada:
 ///  - log\RPCS3.log (reescrito sempre que o RPCS3 arranca): "SYS: Title:", "SYS: Serial:",
 ///    "commId = { data='NPWR01199', ... num=0" e "SYS: Stopping emulator";
+///    e os desbloqueios feitos PELO JOGO: "sceNpTrophyUnlockTrophy(... trophyId=N" / "Trophy N unlocked" /
+///    "platinum trophy (ID = N)". Um troféu escrito à mão no TROPUSR.DAT (ou pelo gestor de troféus) não passa aqui;
 ///  - dev_hdd0\home\*\trophy\NPWRxxxxx_00\ (TROPUSR.DAT, TROPCONF.SFM, ICON0.PNG, TROPnnn.PNG).
 /// </summary>
 public sealed partial class Rpcs3(string raiz) : IEmulador
@@ -21,6 +23,9 @@ public sealed partial class Rpcs3(string raiz) : IEmulador
     string _resto = "";
     string? _serial, _titulo;
     readonly List<string> _npwr = [];
+    // desbloqueios vistos no log nesta sessao (sobrevivem ao "Stopping emulator": o troféu pode ser gravado mesmo no fim)
+    readonly HashSet<int> _desbloqueios = [];
+    readonly HashSet<string> _npwrSessao = [];
 
     public static bool Valida(string? pasta) =>
         !string.IsNullOrEmpty(pasta) && File.Exists(Path.Combine(pasta, "rpcs3.exe")) && Directory.Exists(Path.Combine(pasta, "dev_hdd0"));
@@ -53,7 +58,11 @@ public sealed partial class Rpcs3(string raiz) : IEmulador
     [GeneratedRegex(@"SYS: Title: (.+)$")] private static partial Regex ReTitulo();
     [GeneratedRegex(@"SYS: Serial: ([A-Z]{4}\d{5})")] private static partial Regex ReSerial();
     [GeneratedRegex(@"commId = \{ data='(NPWR\d{5})'.*?num=(\d+)")] private static partial Regex ReCommId();
-    [GeneratedRegex(@"SYS: (Stopping emulator|Booting )")] private static partial Regex ReParou();
+    [GeneratedRegex(@"SYS: Stopping emulator")] private static partial Regex ReParou();
+    [GeneratedRegex(@"SYS: Booting ")] private static partial Regex ReArranque();
+    [GeneratedRegex(@"sceNpTrophyUnlockTrophy\(context=0x[0-9a-fA-F]+, handle=0x[0-9a-fA-F]+, trophyId=(\d+)")] private static partial Regex ReDesbloqueio();
+    [GeneratedRegex(@"sceNpTrophy: Trophy (\d+) unlocked")] private static partial Regex ReDesbloqueado();
+    [GeneratedRegex(@"platinum trophy \(ID = (\d+)\)")] private static partial Regex RePlatina();
 
     /// <summary>le o que o RPCS3 escreveu no log desde a ultima vez e devolve o jogo aberto (ou null)</summary>
     public JogoAberto? Atualizar()
@@ -61,9 +70,9 @@ public sealed partial class Rpcs3(string raiz) : IEmulador
         try
         {
             var info = new FileInfo(Log);
-            if (!info.Exists) { Limpar(); return null; }
+            if (!info.Exists) { Limpar(); NovaSessao(); return null; }
             // RPCS3 reaberto = log novo
-            if (info.Length < _pos || info.CreationTimeUtc != _criado) { Limpar(); _pos = 0; _resto = ""; _criado = info.CreationTimeUtc; }
+            if (info.Length < _pos || info.CreationTimeUtc != _criado) { Limpar(); NovaSessao(); _pos = 0; _resto = ""; _criado = info.CreationTimeUtc; }
             if (info.Length > _pos)
             {
                 using var fs = new FileStream(Log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
@@ -83,17 +92,28 @@ public sealed partial class Rpcs3(string raiz) : IEmulador
     }
 
     void Limpar() { _serial = null; _titulo = null; _npwr.Clear(); }
+    void NovaSessao() { _desbloqueios.Clear(); _npwrSessao.Clear(); }
 
     void Linha(string l)
     {
         Match m;
-        if ((m = ReParou().Match(l)).Success) { Limpar(); return; }
+        if (l.Contains("sceNpTrophy"))
+        {
+            if ((m = ReDesbloqueio().Match(l)).Success || (m = ReDesbloqueado().Match(l)).Success || (m = RePlatina().Match(l)).Success)
+            {
+                if (int.TryParse(m.Groups[1].Value, out var id) && id is >= 0 and < 1024) _desbloqueios.Add(id);
+                return;
+            }
+        }
+        if (ReParou().IsMatch(l)) { Limpar(); return; }
+        if (ReArranque().IsMatch(l)) { Limpar(); NovaSessao(); return; }
         if ((m = ReTitulo().Match(l)).Success) { _titulo = m.Groups[1].Value.Trim(); return; }
         if ((m = ReSerial().Match(l)).Success) { _serial = m.Groups[1].Value; return; }
         if ((m = ReCommId().Match(l)).Success)
         {
             var npwr = $"{m.Groups[1].Value}_{int.Parse(m.Groups[2].Value):00}";
             if (!_npwr.Contains(npwr)) _npwr.Add(npwr);
+            _npwrSessao.Add(npwr);
         }
     }
 
@@ -126,6 +146,7 @@ public sealed partial class Rpcs3(string raiz) : IEmulador
                 Path.Combine(pasta, "TROPUSR.DAT"),
                 "TROPCONF.SFM",
                 Path.Combine(pasta, "TROPCONF.SFM"),
-                Imagens.DePasta(pasta));
+                Imagens.DePasta(pasta),
+                _npwrSessao.Contains(npwr) ? [.. _desbloqueios] : []);
     }
 }

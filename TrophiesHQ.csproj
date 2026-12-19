@@ -9,7 +9,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>TrophiesHQ</AssemblyName>
     <RootNamespace>ConquistasPC</RootNamespace>
-    <Version>0.4.7</Version>
+    <Version>0.4.8</Version>
     <ApplicationIcon>TrophiesHQ.ico</ApplicationIcon>
     <Product>TrophiesHQ PC</Product>
     <AssemblyTitle>TrophiesHQ PC</AssemblyTitle>
