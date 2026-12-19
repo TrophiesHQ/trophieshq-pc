@@ -74,7 +74,7 @@ static class Instalador
         {
             FecharInstalada();
             Directory.CreateDirectory(Pasta);
-            File.Copy(Environment.ProcessPath!, Exe, overwrite: true);
+            CopiarComEspera(Environment.ProcessPath!, Exe);
             CriarAtalho();
             using (var k = Registry.CurrentUser.CreateSubKey(ChaveArranque))
             {
@@ -120,6 +120,19 @@ static class Instalador
             { Directory.Delete(Config.PastaAntiga, true); Registo.Escrever("definicoes antigas apagadas (ja estao em %APPDATA%\\TrophiesHQ)"); }
         }
         catch { }
+    }
+
+    /// <summary>
+    /// copia o exe por cima do instalado; a versao que acabou de sair (ou o antivirus a analisa-la) pode ainda
+    /// segurar o ficheiro uns instantes, por isso tenta durante ate 10 s antes de desistir
+    /// </summary>
+    static void CopiarComEspera(string de, string para)
+    {
+        for (var i = 0; ; i++)
+        {
+            try { File.Copy(de, para, overwrite: true); return; }
+            catch (Exception e) when (i < 20 && e is IOException or UnauthorizedAccessException) { Thread.Sleep(500); }
+        }
     }
 
     /// <summary>fecha a copia instalada que esteja a correr, nova ou antiga (para a poder substituir)</summary>
