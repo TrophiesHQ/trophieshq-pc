@@ -96,7 +96,10 @@ sealed class Bandeja : ApplicationContext
         var emuladores = Emuladores();
         var vigia = new Vigia(emuladores, new Api(_cfg.Api, _cfg.Chave),
             s => _ui.Post(_ => Estado(s), null),
-            (t, jogo) => _ui.Post(_ => _icone.ShowBalloonTip(6000, T("🏆 Conquista desbloqueada", "🏆 Achievement unlocked"), $"{t.Nome}  (+{t.Pontos} pts)\n{jogo}", ToolTipIcon.None), null));
+            (t, jogo) => _ui.Post(_ => _icone.ShowBalloonTip(6000, T("🏆 Conquista desbloqueada", "🏆 Achievement unlocked"), $"{t.Nome}  (+{t.Pontos} pts)\n{jogo}", ToolTipIcon.None), null),
+            (t, jogo) => _ui.Post(_ => _icone.ShowBalloonTip(12000, T("⚠ Troféu não aceite", "⚠ Trophy not accepted"),
+                T($"{t.Nome} ({jogo}) foi desbloqueado fora do jogo e não conta. Repõe os troféus do jogo no emulador e ganha-o a jogar.",
+                  $"{t.Nome} ({jogo}) was unlocked outside the game and doesn't count. Reset the game's trophies in the emulator and earn it by playing."), ToolTipIcon.Warning), null));
         Registo.Escrever($"arranque: site {_cfg.Api}, conta {_cfg.Utilizador}, emuladores: {string.Join(", ", emuladores.Select(e => e.Nome))}");
         Task.Run(async () =>
         {

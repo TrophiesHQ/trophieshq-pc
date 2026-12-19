@@ -6,7 +6,7 @@ namespace ConquistasPC;
 ///  - 1.a vez que ve um jogo: tira a "fotografia" e o que ja estava ganho fica historico;
 ///  - troféu novo com o jogo desse NPWR aberto no emulador: verificado; senao: rejeitado.
 /// </summary>
-public sealed class Vigia(IReadOnlyList<IEmulador> emuladores, Api api, Action<string> estado, Action<Verificado, string> trofeu)
+public sealed class Vigia(IReadOnlyList<IEmulador> emuladores, Api api, Action<string> estado, Action<Verificado, string> trofeu, Action<Verificado, string>? batota = null)
 {
     readonly Dictionary<string, (long Tam, DateTime Mudou)> _vistos = [];
     readonly HashSet<string> _catalogos = [];
@@ -93,6 +93,11 @@ public sealed class Vigia(IReadOnlyList<IEmulador> emuladores, Api api, Action<s
         if (r.Fotografia) Registo.Escrever($"{fonte.Npwr}: primeira vez ({r.Ganhos} já ganhos ficam como histórico)");
         foreach (var d in r.Detetados ?? [])
             if (d.Suspeito != null) Registo.Escrever($"{fonte.Npwr}: troféu {d.Trofeu} em revisão ({d.Suspeito})");
+        foreach (var t in r.Batota ?? [])
+        {
+            Registo.Escrever($"{fonte.Npwr}: troféu {t.Trofeu} NÃO aceite: desbloqueado fora do jogo ({t.Nome})");
+            batota?.Invoke(t, _titulos.GetValueOrDefault(fonte.Npwr, fonte.Npwr));
+        }
         foreach (var t in r.Verificados ?? [])
         {
             Registo.Escrever($"{fonte.Npwr}: troféu {t.Trofeu} verificado ({t.Nome}, +{t.Pontos})");

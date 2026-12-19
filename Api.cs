@@ -15,7 +15,7 @@ public sealed class Recusado(HttpStatusCode estado, string mensagem) : Exception
 
 public sealed record Verificado(string Npwr, int Trofeu, string Nome, int Pontos);
 public sealed record Detetado(int Trofeu, string Estado, string? Suspeito);
-public sealed record RespostaProgresso(bool Fotografia, int Ganhos, List<Verificado>? Verificados, List<Detetado>? Detetados = null);
+public sealed record RespostaProgresso(bool Fotografia, int Ganhos, List<Verificado>? Verificados, List<Detetado>? Detetados = null, List<Verificado>? Batota = null);
 public sealed record RespostaCatalogo(string? Titulo, int Conquistas, List<string>? Faltam);
 
 /// <summary>Fala com o site: as mesmas rotas que o vigia da PS5 usa (/api/vigia/...).</summary>
