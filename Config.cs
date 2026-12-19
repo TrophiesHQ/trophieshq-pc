@@ -28,6 +28,8 @@ public sealed class Config
     /// <summary>pref-path do Vita3K (a que tem ux0\user)</summary>
     public string? Vita3k { get; set; }
     public bool Vita3kLig { get; set; } = true;
+    /// <summary>instalar sozinho as versoes novas da app (senao so avisa e espera pelo botao na janela)</summary>
+    public bool AtualizarAuto { get; set; } = true;
 
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
     public static string Pasta { get; private set; } = "";

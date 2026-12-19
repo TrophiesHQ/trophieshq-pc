@@ -21,6 +21,10 @@ A app atualiza-se sozinha (desde a 0.4.6). De 6 em 6 horas pergunta a `https://t
 versão nova e só a instala se a assinatura conferir (ECDSA P-256; a chave pública está em
 `ChavePublica.cs`). Ver `Atualizador.cs`.
 
+Na janela da app (duplo clique no ícone) a secção **Atualizações** mostra a tua versão, tem o botão
+**Procurar atualizações** e deixa desligar a instalação automática: aí a app só avisa que há versão
+nova e espera que carregues em **Instalar**.
+
 Cada etiqueta `vX.Y.Z` é compilada pela GitHub Action (`.github/workflows/release.yml`), que publica a
 Release. A assinatura faz-se depois, fora do GitHub, com `scripts/assinar-pc.mjs`.
 

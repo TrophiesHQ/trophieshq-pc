@@ -67,7 +67,17 @@ sealed class Bandeja : ApplicationContext
         // precisa de pelo menos um emulador ligado; se nenhum, abre a janela dos emuladores
         if (!TemEmulador()) { AbrirEmuladores(); if (!TemEmulador()) { Sair(); return; } }
         Arrancar();
-        _ = Atualizador.Correr(_cfg.Api,
+        // atualizacoes manuais: avisa uma vez por versao nova; clicar no aviso abre a janela
+        string? avisada = null;
+        Atualizador.Mudou += () =>
+        {
+            if (Atualizador.Estado != Atualizador.Fase.Disponivel || Atualizador.Disponivel is not { } v || v == avisada) return;
+            avisada = v;
+            _ui.Post(_ => _icone.ShowBalloonTip(10000, "TrophiesHQ PC",
+                T($"Há uma versão nova ({v}). Abre o TrophiesHQ para a instalar.", $"A new version ({v}) is available. Open TrophiesHQ to install it."), ToolTipIcon.Info), null);
+        };
+        _icone.BalloonTipClicked += (_, _) => { if (Atualizador.Estado == Atualizador.Fase.Disponivel) AbrirJanela(); };
+        _ = Atualizador.Correr(_cfg,
             v => _ui.Post(_ => _icone.ShowBalloonTip(6000, "TrophiesHQ PC", T($"A atualizar para a versão {v}…", $"Updating to version {v}…"), ToolTipIcon.Info), null),
             _fim.Token);
         // volta a registar o icone daqui a uns segundos: se a versao anterior foi fechada a forca,

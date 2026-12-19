@@ -21,6 +21,10 @@ The app updates itself (since 0.4.6). Every 6 hours it asks `https://trophieshq.
 new version, and only installs it if the signature checks out (ECDSA P-256; the public key is in
 `ChavePublica.cs`). See `Atualizador.cs`.
 
+In the app window (double-click the tray icon) the **Updates** section shows your version, has a
+**Check for updates** button and lets you turn automatic installs off: then the app only tells you
+about a new version and waits for you to click **Install**.
+
 Each `vX.Y.Z` tag is built by the GitHub Action (`.github/workflows/release.yml`), which publishes the
 release. Signing happens afterwards, outside GitHub, with `scripts/assinar-pc.mjs`.
 

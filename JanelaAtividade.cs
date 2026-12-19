@@ -13,7 +13,9 @@ sealed class JanelaAtividade : Form
     readonly Config _cfg;
     readonly Label _site = Valor(), _conta = Valor(), _emuladores = Valor(), _jogo = Valor(), _verificacao = Valor(), _seguidos = Valor();
     readonly ListView _lista;
-    readonly Button _verificar;
+    readonly Button _verificar, _procurar;
+    readonly Label _versao = Valor();
+    readonly CheckBox _auto;
     readonly System.Windows.Forms.Timer _relogio = new() { Interval = 1000 };
     DateTime? _primeiro;
     int _total = -1;
@@ -50,6 +52,23 @@ sealed class JanelaAtividade : Form
         Linha(T("Verificação", "Verification"), _verificacao);
         Linha(T("Jogos seguidos", "Games followed"), _seguidos);
 
+        // ---- atualizações ----
+        var atual = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, Padding = new Padding(12, 6, 12, 4) };
+        atual.Controls.Add(new Label { Text = T("Atualizações", "Updates"), AutoSize = true, Font = new Font(Font.FontFamily, 11f, FontStyle.Bold), Margin = new Padding(0, 0, 0, 4) });
+        atual.Controls.Add(_versao);
+        var linhaAtual = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 4, 0, 0) };
+        _procurar = new Button { AutoSize = true, Padding = new Padding(6, 2, 6, 2) };
+        _procurar.Click += (_, _) => _ = Atualizador.Estado == Atualizador.Fase.Disponivel ? Atualizador.InstalarAgora() : Atualizador.ProcurarAgora();
+        _auto = new CheckBox { Text = T("Instalar atualizações automaticamente", "Install updates automatically"), AutoSize = true, Checked = cfg.AtualizarAuto, Margin = new Padding(14, 6, 0, 0) };
+        _auto.CheckedChanged += (_, _) =>
+        {
+            _cfg.AtualizarAuto = _auto.Checked;
+            try { _cfg.Guardar(); } catch { }
+        };
+        linhaAtual.Controls.Add(_procurar);
+        linhaAtual.Controls.Add(_auto);
+        atual.Controls.Add(linhaAtual);
+
         // ---- atividade ----
         var rotuloLista = new Label
         {
@@ -85,10 +104,12 @@ sealed class JanelaAtividade : Form
 
         Controls.Add(meio);
         Controls.Add(rotuloLista);
+        Controls.Add(atual);
         Controls.Add(estado);
         Controls.Add(botoes);
 
         Atividade.Mudou += AoMudar;
+        Atualizador.Mudou += AoMudar;
         _relogio.Tick += (_, _) => AtualizarEstado();
         _relogio.Start();
         AtualizarEstado();
@@ -108,6 +129,7 @@ sealed class JanelaAtividade : Form
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         Atividade.Mudou -= AoMudar;
+        Atualizador.Mudou -= AoMudar;
         _relogio.Dispose();
         base.OnFormClosed(e);
     }
@@ -155,6 +177,32 @@ sealed class JanelaAtividade : Form
         };
 
         _seguidos.Text = Atividade.JogosSeguidos.ToString();
+        AtualizarVersao();
+    }
+
+    void AtualizarVersao()
+    {
+        var esta = Atualizador.Esta.ToString(3);
+        var quando = Atualizador.UltimaVerificacao is { } u ? T($" (verificado {Ha(u)})", $" (checked {Ha(u)})") : "";
+        var nova = Atualizador.Disponivel;
+        (_versao.Text, _versao.ForeColor) = Atualizador.Estado switch
+        {
+            Atualizador.Fase.Desligado => (T($"Versão {esta} · sem atualizações (a app não está instalada, corre em modo portátil)",
+                                             $"Version {esta} · no updates (the app isn't installed, it runs in portable mode)"), Cinza),
+            Atualizador.Fase.Nunca => (T($"Versão {esta} · ainda não procurou atualizações", $"Version {esta} · hasn't checked for updates yet"), Cinza),
+            Atualizador.Fase.AProcurar => (T($"Versão {esta} · a procurar atualizações…", $"Version {esta} · checking for updates…"), Cinza),
+            Atualizador.Fase.Atualizado => (T($"Versão {esta} · ✓ é a mais recente{quando}", $"Version {esta} · ✓ up to date{quando}"), Verde),
+            Atualizador.Fase.Disponivel => (T($"Versão {esta} · há uma versão nova: {nova}{quando}", $"Version {esta} · a new version is available: {nova}{quando}"), Laranja),
+            Atualizador.Fase.AInstalar => (T($"Versão {esta} · a descarregar e instalar a {nova}… a app vai reabrir sozinha",
+                                             $"Version {esta} · downloading and installing {nova}… the app will reopen by itself"), Laranja),
+            _ => (T($"Versão {esta} · ✕ não consegui procurar atualizações: {Atualizador.Erro}{quando}",
+                    $"Version {esta} · ✕ couldn't check for updates: {Atualizador.Erro}{quando}"), Vermelho),
+        };
+        var ativo = Atualizador.Estado is not (Atualizador.Fase.Desligado or Atualizador.Fase.AProcurar or Atualizador.Fase.AInstalar);
+        var texto = Atualizador.Estado == Atualizador.Fase.Disponivel ? T($"Instalar a versão {nova}", $"Install version {nova}") : T("Procurar atualizações", "Check for updates");
+        if (_procurar.Text != texto) _procurar.Text = texto;
+        _procurar.Enabled = ativo;
+        _auto.Enabled = Atualizador.Estado != Atualizador.Fase.Desligado;
     }
 
     void AtualizarLista()
