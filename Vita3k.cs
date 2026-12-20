@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace ConquistasPC;
@@ -9,6 +10,10 @@ namespace ConquistasPC;
 ///    (magic 0x12D5819A), lido no servidor por trofeusDoVitaTropusr.
 ///  - catalogo/imagens: ux0\user\<id>\trophy\conf\<NPWR>_00\ (TROPCONF.SFM / TROP_NN.SFM + ICON0.PNG, TROPnnn.PNG).
 ///  - jogo aberto: processo "Vita3K" vivo + ficheiro de progresso tocado desde o arranque (1 jogo de cada vez).
+///  - jogo limpo: o Vita3K nao escreve os desbloqueios no log (nao ha prova como no RPCS3/shadPS4), mas escreve
+///    "Found N patches for titleid X" ao arrancar um jogo. Com isso le-se a pasta patch\ (nomes = comentario "#" antes
+///    das linhas; os de graficos/desempenho podem ficar ligados) e a pasta cheats\ (ficheiro do jogo = modo livre:
+///    o Vita3K liga/desliga cheats sem escrever nada no log).
 /// </summary>
 public sealed partial class Vita3k(string raiz) : IEmulador
 {
@@ -16,6 +21,15 @@ public sealed partial class Vita3k(string raiz) : IEmulador
     public string Raiz { get; } = raiz;
 
     readonly Dictionary<string, string> _titulos = [];
+
+    // log do Vita3K (vita3k.log, na pasta do exe) lido a medida que cresce
+    long _pos;
+    string _resto = "";
+    DateTime _logCriado;
+    readonly SortedSet<string> _livre = [];
+    public IReadOnlyCollection<string> Livre => _livre;
+    [GeneratedRegex(@"Found (\d+) patches for titleid (\S+)")] private static partial Regex RePatches();
+    [GeneratedRegex(@"^[A-Z]{4}\d{5}$")] private static partial Regex ReTitleId();
 
     [GeneratedRegex(@"^NPWR\d{5}_\d{2}$")] private static partial Regex ReNpwr();
     [GeneratedRegex(@"<title-name>([\s\S]*?)</title-name>", RegexOptions.IgnoreCase)] private static partial Regex ReTitulo();
@@ -70,8 +84,112 @@ public sealed partial class Vita3k(string raiz) : IEmulador
         finally { foreach (var p in ps) p.Dispose(); }
     }
 
+    /// <summary>pastas onde pode estar o vita3k.log / patch / cheats: a do exe (pai da pref-path ou do config.yml)</summary>
+    IEnumerable<string> PastasBase()
+    {
+        var pai = Path.GetDirectoryName(Raiz.TrimEnd('\\', '/'));
+        if (pai != null) yield return pai;
+        yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Vita3K", "Vita3K");
+        yield return Raiz;
+    }
+
+    string? Ficheiro(string nome) => PastasBase().Select(b => Path.Combine(b, nome)).FirstOrDefault(p => File.Exists(p) || Directory.Exists(p));
+
+    void LerLog()
+    {
+        try
+        {
+            var log = Ficheiro("vita3k.log");
+            if (log == null) { _livre.Clear(); return; }
+            var fi = new FileInfo(log);
+            if (fi.CreationTimeUtc != _logCriado || fi.Length < _pos) { _logCriado = fi.CreationTimeUtc; _pos = 0; _resto = ""; _livre.Clear(); }
+            if (fi.Length <= _pos) return;
+            using var fs = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            fs.Seek(_pos, SeekOrigin.Begin);
+            var buf = new byte[Math.Min(fi.Length - _pos, 64L * 1024 * 1024)];
+            int n = 0, r;
+            while (n < buf.Length && (r = fs.Read(buf, n, buf.Length - n)) > 0) n += r;
+            _pos += n;
+            var texto = _resto + Encoding.UTF8.GetString(buf, 0, n);
+            var fim = texto.LastIndexOf('\n');
+            _resto = fim < 0 ? texto : texto[(fim + 1)..];
+            if (fim < 0) return;
+            foreach (var l in texto[..fim].Split('\n'))
+            {
+                var m = RePatches().Match(l);
+                if (!m.Success) continue;
+                // um jogo novo a arrancar: as ajudas contam-se de novo
+                _livre.Clear();
+                var tid = m.Groups[2].Value.Trim().ToUpperInvariant();
+                if (!ReTitleId().IsMatch(tid)) continue;
+                foreach (var c in AjudasDoJogo(tid, int.TryParse(m.Groups[1].Value, out var k) ? k : 0)) _livre.Add(c);
+            }
+        }
+        catch (IOException) { }
+    }
+
+    /// <summary>patches (que nao sejam de graficos) e cheats que o Vita3K tem para este jogo</summary>
+    internal IEnumerable<string> AjudasDoJogo(string tid, int total)
+    {
+        var codigos = new List<string>();
+        var permitidas = 0; // linhas de patches de graficos/desempenho
+        var pasta = Ficheiro("patch");
+        if (pasta != null && Directory.Exists(pasta))
+            foreach (var f in Directory.EnumerateFiles(pasta))
+            {
+                var nome = Path.GetFileName(f).ToUpperInvariant();
+                var lista = nome.Contains("PATCHLIST.TXT");
+                if (!lista && !(nome.Contains(tid) && nome.EndsWith(".TXT"))) continue;
+                string? titulo = null;
+                var doJogo = !lista;
+                foreach (var linha in LerLinhas(f))
+                {
+                    var l = linha.Trim();
+                    if (l.StartsWith('['))
+                    {
+                        // no ficheiro do jogo o comentario costuma vir antes do [eboot.bin]: so na lista partilhada muda de jogo
+                        if (lista) { doJogo = l.ToUpperInvariant().Contains(tid); titulo = null; }
+                        continue;
+                    }
+                    if (l.StartsWith('#')) { titulo = l.TrimStart('#').Trim(); continue; }
+                    if (l.Length == 0 || l.StartsWith('@') || !doJogo) continue;
+                    if (titulo != null && Rpcs3.RePatchGrafico().IsMatch(titulo)) permitidas++;
+                    else if (titulo is { Length: > 0 }) codigos.Add("patch:" + (titulo.Length > 80 ? titulo[..80] : titulo));
+                }
+            }
+        // os que o Vita3K carregou e nao se sabe o nome (sem comentario, ou patches .xml)
+        var semNome = total - permitidas - codigos.Count;
+        if (codigos.Count == 0 && semNome > 0) codigos.Add($"patches-vita:{Math.Min(semNome, 999)}");
+        if (TemCheats(tid)) codigos.Add("cheats-vita");
+        return codigos.Distinct();
+    }
+
+    /// <summary>o Vita3K usa cheats\<TID>.psv|.txt, ou uma base (cheat.db…) com "_S <TID>"</summary>
+    bool TemCheats(string tid)
+    {
+        var pasta = Ficheiro("cheats");
+        if (pasta == null || !Directory.Exists(pasta)) return false;
+        foreach (var f in Directory.EnumerateFiles(pasta))
+        {
+            var nome = Path.GetFileName(f).ToUpperInvariant();
+            if (nome == tid + ".PSV" || nome == tid + ".TXT") return true;
+            try
+            {
+                if (new FileInfo(f).Length < 32 * 1024 * 1024 && LerLinhas(f).Any(l => l.Trim().ToUpperInvariant() == "_S " + tid)) return true;
+            }
+            catch { }
+        }
+        return false;
+    }
+
+    static IEnumerable<string> LerLinhas(string f)
+    {
+        try { return File.ReadAllLines(f); } catch { return []; }
+    }
+
     public JogoAberto? Atualizar()
     {
+        LerLog();
         var desde = (ArranqueProcesso() ?? DateTime.UtcNow.AddMinutes(-2)).AddSeconds(-5);
         var npwrs = new List<string>();
         foreach (var (npwr, data) in PastasData())
@@ -106,7 +224,7 @@ public sealed partial class Vita3k(string raiz) : IEmulador
             if (conf == null) continue;
             var cat = Catalogo(conf);
             if (cat == null) continue;
-            yield return new FonteTrofeus(npwr, "Vita", data, "TROPCONF.SFM", cat, Imagens.DePasta(conf));
+            yield return new FonteTrofeus(npwr, "Vita", data, "TROPCONF.SFM", cat, Imagens.DePasta(conf), Livre: [.. _livre]);
         }
     }
 

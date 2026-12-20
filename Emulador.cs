@@ -19,7 +19,8 @@ public sealed record FonteTrofeus(
     string Catalogo,
     IReadOnlyDictionary<string, string> Imagens,
     IReadOnlyCollection<int>? Log = null,
-    IReadOnlyCollection<string>? Livre = null);
+    IReadOnlyCollection<string>? Livre = null,
+    bool SemLog = false);
 
 /// <summary>
 /// Um emulador que o vigia sabe ler (RPCS3, shadPS4, … e, mais tarde, Vita3K).

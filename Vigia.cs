@@ -95,7 +95,7 @@ public sealed class Vigia(IReadOnlyList<IEmulador> emuladores, Api api, Action<s
 
         var dados = Fich.Ler(f.FullName);
         if (dados == null) return;
-        var r = await api.Progresso(fonte.Npwr, dados, jogoProgresso, fonte.Log, fonte.Livre);
+        var r = await api.Progresso(fonte.Npwr, dados, jogoProgresso, fonte.Log, fonte.Livre, fonte.SemLog);
         _vistos[fonte.Npwr] = (f.Length, f.LastWriteTimeUtc);
         var titulo = _titulos.GetValueOrDefault(fonte.Npwr, fonte.Npwr);
         if (r.Fotografia)

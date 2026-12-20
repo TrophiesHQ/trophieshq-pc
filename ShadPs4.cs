@@ -11,6 +11,9 @@ namespace ConquistasPC;
 ///    o titulo tira-se do log\shad_log.txt ("Run: Game id: CUSAxxxxx Title: ...").
 ///  - progresso: home\<userId>\trophy\<NPWR>.xml (trophyconf com unlockstate/timestamp; o nome do ficheiro = NPWR).
 ///  - catalogo/imagens: trophy\<NPWR>\Xml\TROP*.XML (trophyconf) + trophy\<NPWR>\Icons\ (ICON0.PNG, TROPnnn.PNG).
+///  - jogo limpo: o log e lido a medida que cresce. "sceNpTrophyUnlockTrophy: Unlocking trophy id N" = foi o jogo a
+///    desbloquear (um troféu escrito a mao no ficheiro nao aparece); "Applied patch: nome, Offset" = patch/cheat aplicado
+///    (os de graficos/desempenho podem ficar ligados, os outros = modo livre). Log desligado/filtrado = nao da para provar.
 /// </summary>
 public sealed partial class ShadPs4(string raiz, string? chaveHex = null) : IEmulador
 {
@@ -21,6 +24,15 @@ public sealed partial class ShadPs4(string raiz, string? chaveHex = null) : IEmu
 
     string? _serial, _titulo;
     DateTime _logCriado;
+    long _pos;
+    string _resto = "";
+    readonly HashSet<int> _desbloqueios = [];
+    readonly SortedSet<string> _livre = [];
+    public IReadOnlyCollection<string> Livre => _livre;
+
+    [GeneratedRegex(@"Run: Starting shadps4 emulator")] private static partial Regex ReArranque();
+    [GeneratedRegex(@"Unlocking trophy id (\d+)")] private static partial Regex ReDesbloqueio();
+    [GeneratedRegex(@"Applied patch: (.*?), Offset:")] private static partial Regex RePatch();
 
     [GeneratedRegex(@"Run: Game id: (CUSA\d+) Title: (.+)")] private static partial Regex ReJogo();
     [GeneratedRegex(@"^NPWR\d{5}_\d{2}$")] private static partial Regex ReNpwr();
@@ -62,32 +74,72 @@ public sealed partial class ShadPs4(string raiz, string? chaveHex = null) : IEmu
         try
         {
             var fi = new FileInfo(Log);
-            if (!fi.Exists) { _serial = null; _titulo = null; return null; }
-            // log novo (shadPS4 reaberto) = voltar a procurar o jogo
-            if (fi.CreationTimeUtc != _logCriado) { _logCriado = fi.CreationTimeUtc; _serial = null; _titulo = null; }
-            if (_serial == null) LerCabecalho();
+            if (!fi.Exists) { _serial = null; _titulo = null; NovaSessao(); return null; }
+            // log novo (shadPS4 reaberto) = voltar a ler do inicio
+            if (fi.CreationTimeUtc != _logCriado || fi.Length < _pos)
+            { _logCriado = fi.CreationTimeUtc; _serial = null; _titulo = null; _pos = 0; _resto = ""; NovaSessao(); }
+            if (fi.Length > _pos)
+            {
+                using var fs = new FileStream(Log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                fs.Seek(_pos, SeekOrigin.Begin);
+                var buf = new byte[Math.Min(fi.Length - _pos, 64L * 1024 * 1024)];
+                int n = 0, r;
+                while (n < buf.Length && (r = fs.Read(buf, n, buf.Length - n)) > 0) n += r;
+                _pos += n;
+                var texto = _resto + Encoding.UTF8.GetString(buf, 0, n);
+                var fim = texto.LastIndexOf('\n');
+                _resto = fim < 0 ? texto : texto[(fim + 1)..];
+                if (fim >= 0) foreach (var l in texto[..fim].Split('\n')) Linha(l.TrimEnd('\r'));
+            }
         }
         catch (IOException) { }
         return _serial == null ? null : new JogoAberto(_serial, _titulo ?? _serial, NpwrEmJogo());
     }
 
-    /// <summary>a linha "Run: Game id" fica no inicio do log; basta ler o cabecalho (o log pode ficar enorme)</summary>
-    void LerCabecalho()
+    void NovaSessao() { _desbloqueios.Clear(); _livre.Clear(); }
+
+    void Linha(string l)
     {
-        byte[] b;
+        if (ReArranque().IsMatch(l)) { _serial = null; _titulo = null; NovaSessao(); return; }
+        Match m;
+        if ((m = ReJogo().Match(l)).Success) { _serial = m.Groups[1].Value; _titulo = m.Groups[2].Value.Trim(); return; }
+        if ((m = ReDesbloqueio().Match(l)).Success)
+        {
+            if (int.TryParse(m.Groups[1].Value, out var id) && id is >= 0 and < 1024) _desbloqueios.Add(id);
+            return;
+        }
+        if ((m = RePatch().Match(l)).Success)
+        {
+            var nome = m.Groups[1].Value.Trim();
+            if (!Rpcs3.RePatchGrafico().IsMatch(nome)) _livre.Add("patch:" + (nome.Length > 80 ? nome[..80] : nome));
+        }
+    }
+
+    /// <summary>
+    /// o log mostra os desbloqueios? Nao, se estiver desligado, filtrado (as linhas sao de nivel Info) ou cheio
+    /// (passado o size_limit o shadPS4 deixa de escrever). Nesse caso nao se acusa ninguem: o troféu vai para revisao.
+    /// </summary>
+    bool LogCego()
+    {
         try
         {
-            using var fs = new FileStream(Log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            var n = (int)Math.Min(fs.Length, 512 * 1024);
-            b = new byte[n];
-            fs.ReadExactly(b, 0, n);
+            using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(Raiz, "config.json")));
+            if (!doc.RootElement.TryGetProperty("Log", out var lg)) return false;
+            if (lg.TryGetProperty("enable", out var en) && en.ValueKind == JsonValueKind.False) return true;
+            if (lg.TryGetProperty("size_limit", out var sl) && sl.TryGetInt64(out var lim) && lim > 0 &&
+                new FileInfo(Log) is { Exists: true } fi && fi.Length >= lim - 1024 * 1024) return true;
+            var filtro = lg.TryGetProperty("filter", out var f) && f.ValueKind == JsonValueKind.String ? f.GetString() ?? "" : "";
+            foreach (var t in filtro.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var p = t.Split(':');
+                if (p.Length != 2) continue;
+                var classe = p[0];
+                var tapa = classe is "*" or "Lib" or "Lib.*" or "Lib.NpTrophy";
+                if (tapa && p[1] is "Warning" or "Error" or "Critical") return true;
+            }
         }
-        catch (IOException) { return; }
-        var m = ReJogo().Matches(Encoding.UTF8.GetString(b));
-        if (m.Count == 0) return;
-        var ultimo = m[^1];
-        _serial = ultimo.Groups[1].Value;
-        _titulo = ultimo.Groups[2].Value.Trim();
+        catch { }
+        return false;
     }
 
     /// <summary>NPWR em jogo = ficheiros de progresso tocados desde que o core arrancou (so ha um jogo de cada vez)</summary>
@@ -133,8 +185,10 @@ public sealed partial class ShadPs4(string raiz, string? chaveHex = null) : IEmu
                     var catalogo = MelhorXml(Path.Combine(Raiz, "trophy", npwr, "Xml"));
                     if (catalogo == null) continue; // sem o TROP.XML nao da para enviar titulo/nomes
                     cobertos.Add(npwr);
+                    var cego = LogCego();
                     yield return new FonteTrofeus(npwr, "PS4", f, "TROP.XML", catalogo,
-                        Imagens.DePasta(Path.Combine(Raiz, "trophy", npwr, "Icons")));
+                        Imagens.DePasta(Path.Combine(Raiz, "trophy", npwr, "Icons")),
+                        cego ? null : [.. _desbloqueios], [.. _livre], cego);
                 }
             }
 

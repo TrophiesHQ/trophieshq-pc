@@ -28,13 +28,28 @@ nova e espera que carregues em **Instalar**.
 Cada etiqueta `vX.Y.Z` é compilada pela GitHub Action (`.github/workflows/release.yml`), que publica a
 Release. A assinatura faz-se depois, fora do GitHub, com `scripts/assinar-pc.mjs`.
 
-## Jogo limpo (RPCS3)
+## Jogo limpo
+
+### RPCS3
 
 Um troféu PS3 só conta se o log do RPCS3 mostrar o próprio jogo a desbloqueá-lo. Troféus escritos no
 `TROPUSR.DAT` à mão ou com uma ferramenta de troféus ficam marcados como batota. Tal como no modo hardcore do
 RetroAchievements, troféus ganhos numa sessão com um savestate carregado, o gestor de cheats, um patch que
 ajuda a jogar (patches de gráficos ou desempenho, como 60 FPS ou resolução, podem ficar) ou `Clocks scale`
 abaixo de 100 ficam em "modo livre" e não contam. Continuar uma sessão suspensa não conta como ajuda. Ver `Rpcs3.cs`.
+
+### shadPS4
+
+A mesma ideia: um troféu PS4 só conta se o log do shadPS4 mostrar `Unlocking trophy id N`, e um patch ou cheat
+que ajuda a jogar (`Applied patch: …`; os de gráficos e desempenho podem ficar) passa a modo livre. Se o log
+estiver desligado, filtrado ou cheio, a app não consegue provar nada e o troféu vai para revisão em vez de ser
+marcado como batota. Ver `ShadPs4.cs`.
+
+### Vita3K
+
+O Vita3K não escreve os desbloqueios no log, por isso não há prova pelo log. O modo livre aplica-se na mesma:
+patches do jogo (o nome é o comentário `#` por cima; os de gráficos e desempenho podem ficar) e um ficheiro de
+cheats do jogo (o Vita3K liga e desliga cheats sem escrever no log). Ver `Vita3k.cs`.
 
 ## Compilar
 

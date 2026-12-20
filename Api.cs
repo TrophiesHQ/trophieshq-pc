@@ -87,11 +87,12 @@ public sealed class Api : IDisposable
         await Ler<JsonElement>(r);
     }
 
-    public async Task<RespostaProgresso> Progresso(string npwr, byte[] tropusr, JogoAberto? jogo, IReadOnlyCollection<int>? log = null, IReadOnlyCollection<string>? livre = null)
+    public async Task<RespostaProgresso> Progresso(string npwr, byte[] tropusr, JogoAberto? jogo, IReadOnlyCollection<int>? log = null, IReadOnlyCollection<string>? livre = null, bool semLog = false)
     {
         var q = $"api/vigia/progresso?npwr={npwr}";
         if (jogo != null) q += $"&jogo={Uri.EscapeDataString(jogo.Serial)}&npwr_jogo={string.Join(',', jogo.Npwr)}";
         if (log != null) q += $"&log={string.Join(',', log.Order())}";
+        else if (semLog) q += "&semlog=1";
         if (livre is { Count: > 0 }) q += $"&livre={Uri.EscapeDataString(string.Join('|', livre.Select(x => x.Replace('|', '/'))))}";
         using var c = new ByteArrayContent(tropusr);
         using var r = await _http.PostAsync(q, c);

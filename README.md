@@ -28,13 +28,28 @@ about a new version and waits for you to click **Install**.
 Each `vX.Y.Z` tag is built by the GitHub Action (`.github/workflows/release.yml`), which publishes the
 release. Signing happens afterwards, outside GitHub, with `scripts/assinar-pc.mjs`.
 
-## Fair play (RPCS3)
+## Fair play
+
+### RPCS3
 
 A PS3 trophy only counts if the RPCS3 log shows the game itself unlocking it. Trophies written into
 `TROPUSR.DAT` by hand or with a trophy tool are flagged as cheating. Like RetroAchievements hardcore mode,
 trophies earned in a session with a loaded savestate, the cheat manager, a patch that helps you play
 (graphics or performance patches such as 60 FPS or resolution are fine) or `Clocks scale` under 100 are
 "free mode" and don't count. Resuming a suspended session is fine. See `Rpcs3.cs`.
+
+### shadPS4
+
+Same idea: a PS4 trophy only counts if the shadPS4 log shows `Unlocking trophy id N`, and a patch or cheat
+that helps you play (`Applied patch: …`, graphics and performance ones are fine) means free mode. If the
+log is off, filtered or full, the app can't prove anything, so the trophy goes to review instead of being
+called cheating. See `ShadPs4.cs`.
+
+### Vita3K
+
+Vita3K doesn't log trophy unlocks, so there's no log proof. Free mode still applies: patches for the game
+(the name is the `#` comment above them; graphics and performance ones are fine) and a cheat file for the
+game (Vita3K turns cheats on and off without logging it). See `Vita3k.cs`.
 
 ## Build
 

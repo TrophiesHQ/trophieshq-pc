@@ -78,7 +78,7 @@ public sealed partial class Rpcs3(string raiz) : IEmulador
     [GeneratedRegex(@"^\S+ [\d:.]+ (?:\{[^}]*\} )?Cheat: ")] private static partial Regex ReCheat();
     [GeneratedRegex(@"^\s+Clocks scale: (\d+)\s*$")] private static partial Regex ReRelogio();
     /// <summary>patches so de graficos/desempenho/correcoes, que nao ajudam a jogar (podem ficar ligados)</summary>
-    [GeneratedRegex(@"fps|frame ?rate|frame ?limit|resolution|widescreen|16:9|21:9|ultra ?wide|aspect|blur|bloom|depth of field|\bdof\b|v-?sync|anti-?alias|\b[fms]aa\b|\bmsaa\b|shadow|\bfov\b|field of view|\bhud\b|intro|logo|splash|crash|freeze|stutter|softlock|\blod\b|draw distance|texture|lighting|gamma|brightness|chromatic|film grain|vignette|sharpen|letterbox|black bars|performance|\bfps\b|\bhz\b", RegexOptions.IgnoreCase)] private static partial Regex RePatchGrafico();
+    [GeneratedRegex(@"fps|frame ?rate|frame ?limit|resolution|widescreen|16:9|21:9|ultra ?wide|aspect|blur|bloom|depth of field|\bdof\b|v-?sync|anti-?alias|\b[fms]aa\b|\bmsaa\b|shadow|\bfov\b|field of view|\bhud\b|intro|logo|splash|crash|freeze|stutter|softlock|\blod\b|draw distance|texture|lighting|gamma|brightness|chromatic|film grain|vignette|sharpen|letterbox|black bars|performance|\bfps\b|\bhz\b", RegexOptions.IgnoreCase)] internal static partial Regex RePatchGrafico();
 
     /// <summary>le o que o RPCS3 escreveu no log desde a ultima vez e devolve o jogo aberto (ou null)</summary>
     public JogoAberto? Atualizar()
