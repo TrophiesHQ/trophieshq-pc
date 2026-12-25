@@ -51,6 +51,15 @@ Vita3K doesn't log trophy unlocks, so there's no log proof. Free mode still appl
 (the name is the `#` comment above them; graphics and performance ones are fine) and a cheat file for the
 game (Vita3K turns cheats on and off without logging it). See `Vita3k.cs`.
 
+### All emulators
+
+- Only the trophies of the game that is actually running count: its NPWR comes from the emulator's log or the
+  game's own folder, not from whichever trophy file changed.
+- Log lines only count from the right channel, so a game title with unlock text in it fakes nothing.
+- A memory editor (Cheat Engine, ArtMoney, Squalr…) open while a game runs means free mode. See `Memoria.cs`.
+- The site sends a new trophy to review when the date the emulator wrote in the file is missing or more than 30
+  minutes away from when it arrived.
+
 ## Build
 
 You need the [.NET 10 SDK](https://dotnet.microsoft.com/download).

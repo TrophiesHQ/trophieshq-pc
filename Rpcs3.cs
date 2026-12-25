@@ -63,14 +63,16 @@ public sealed partial class Rpcs3(string raiz) : IEmulador
         return false;
     }
 
-    [GeneratedRegex(@"SYS: Title: (.+)$")] private static partial Regex ReTitulo();
-    [GeneratedRegex(@"SYS: Serial: ([A-Z]{4}\d{5})")] private static partial Regex ReSerial();
-    [GeneratedRegex(@"commId = \{ data='(NPWR\d{5})'.*?num=(\d+)")] private static partial Regex ReCommId();
+    // as linhas que contam como prova estao presas ao inicio ("<nivel> <hora> {thread} sceNpTrophy: "): um titulo de
+    // jogo (SYS: Title: …) com "Trophy 5 unlocked" ou um commId falso la dentro nao finge nada
+    [GeneratedRegex(@"^\S+ [\d:.]+ SYS: Title: (.+)$")] private static partial Regex ReTitulo();
+    [GeneratedRegex(@"^\S+ [\d:.]+ SYS: Serial: ([A-Z]{4}\d{5})")] private static partial Regex ReSerial();
+    [GeneratedRegex(@"^\S+ [\d:.]+ (?:\{[^}]*\} )?sceNpTrophy: sceNpTrophyCreateContext\(\): commId = \{ data='(NPWR\d{5})'.*?num=(\d+)")] private static partial Regex ReCommId();
     [GeneratedRegex(@"SYS: Stopping emulator")] private static partial Regex ReParou();
     [GeneratedRegex(@"SYS: Booting ")] private static partial Regex ReArranque();
-    [GeneratedRegex(@"sceNpTrophyUnlockTrophy\(context=0x[0-9a-fA-F]+, handle=0x[0-9a-fA-F]+, trophyId=(\d+)")] private static partial Regex ReDesbloqueio();
-    [GeneratedRegex(@"sceNpTrophy: Trophy (\d+) unlocked")] private static partial Regex ReDesbloqueado();
-    [GeneratedRegex(@"platinum trophy \(ID = (\d+)\)")] private static partial Regex RePlatina();
+    [GeneratedRegex(@"^\S+ [\d:.]+ (?:\{[^}]*\} )?sceNpTrophy: sceNpTrophyUnlockTrophy\(context=0x[0-9a-fA-F]+, handle=0x[0-9a-fA-F]+, trophyId=(\d+)")] private static partial Regex ReDesbloqueio();
+    [GeneratedRegex(@"^\S+ [\d:.]+ (?:\{[^}]*\} )?sceNpTrophy: Trophy (\d+) unlocked")] private static partial Regex ReDesbloqueado();
+    [GeneratedRegex(@"^\S+ [\d:.]+ (?:\{[^}]*\} )?sceNpTrophy: .*platinum trophy \(ID = (\d+)\)")] private static partial Regex RePlatina();
     [GeneratedRegex(@"SYS: (?:Path: |Emulator::BootGame: path=').*\.SAVESTAT", RegexOptions.IgnoreCase)] private static partial Regex ReSavestate();
     [GeneratedRegex(@"SYS: Savestate has been moved \(hidden\)")] private static partial Regex ReSuspensao();
     [GeneratedRegex(@"[\\/]used_[^\\/]*\.SAVESTAT", RegexOptions.IgnoreCase)] private static partial Regex ReSavestateUsado();

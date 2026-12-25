@@ -22,7 +22,7 @@ public sealed partial class ShadPs4(string raiz, string? chaveHex = null) : IEmu
     readonly string? _chaveHex = chaveHex;
     string Log => Path.Combine(Raiz, "log", "shad_log.txt");
 
-    string? _serial, _titulo;
+    string? _serial, _titulo, _pastaJogo;
     DateTime _logCriado;
     long _pos;
     string _resto = "";
@@ -31,10 +31,13 @@ public sealed partial class ShadPs4(string raiz, string? chaveHex = null) : IEmu
     public IReadOnlyCollection<string> Livre => _livre;
 
     [GeneratedRegex(@"Run: Starting shadps4 emulator")] private static partial Regex ReArranque();
-    [GeneratedRegex(@"Unlocking trophy id (\d+)")] private static partial Regex ReDesbloqueio();
+    [GeneratedRegex(@"^\[Lib\.NpTrophy\] <Info> (?:\([^)]*\) )?\S+:\d+ sceNpTrophyUnlockTrophy: Unlocking trophy id (\d+)\s*$")] private static partial Regex ReDesbloqueio();
     [GeneratedRegex(@"Applied patch: (.*?), Offset:")] private static partial Regex RePatch();
 
-    [GeneratedRegex(@"Run: Game id: (CUSA\d+) Title: (.+)")] private static partial Regex ReJogo();
+    // linhas presas ao canal do shadPS4 ("[Classe] <Nivel> (thread) ficheiro.cpp:N ..."): um titulo de jogo
+    // com "Unlocking trophy id 5" la dentro nao chega para fingir um desbloqueio
+    [GeneratedRegex(@"^\[Loader\] <Info> (?:\([^)]*\) )?\S+:\d+ Run: Game id: (CUSA\d+) Title: (.+)$")] private static partial Regex ReJogo();
+    [GeneratedRegex(@"^\[Kernel\.Fs\] <Info> (?:\([^)]*\) )?\S+:\d+ Mount: Mounted '/app0' -> '(.+)'\s*$")] private static partial Regex ReMontagem();
     [GeneratedRegex(@"^NPWR\d{5}_\d{2}$")] private static partial Regex ReNpwr();
     [GeneratedRegex(@"--game\s+(.+?eboot\.bin)", RegexOptions.IgnoreCase)] private static partial Regex ReGame();
 
@@ -54,18 +57,6 @@ public sealed partial class ShadPs4(string raiz, string? chaveHex = null) : IEmu
     {
         var ps = Process.GetProcessesByName("shadPS4");
         try { return ps.Length > 0; }
-        finally { foreach (var p in ps) p.Dispose(); }
-    }
-
-    static DateTime? ArranqueProcesso()
-    {
-        var ps = Process.GetProcessesByName("shadPS4");
-        try
-        {
-            foreach (var p in ps)
-                try { return p.StartTime.ToUniversalTime(); } catch { }
-            return null;
-        }
         finally { foreach (var p in ps) p.Dispose(); }
     }
 
@@ -96,13 +87,14 @@ public sealed partial class ShadPs4(string raiz, string? chaveHex = null) : IEmu
         return _serial == null ? null : new JogoAberto(_serial, _titulo ?? _serial, NpwrEmJogo());
     }
 
-    void NovaSessao() { _desbloqueios.Clear(); _livre.Clear(); }
+    void NovaSessao() { _desbloqueios.Clear(); _livre.Clear(); _pastaJogo = null; }
 
     void Linha(string l)
     {
         if (ReArranque().IsMatch(l)) { _serial = null; _titulo = null; NovaSessao(); return; }
         Match m;
         if ((m = ReJogo().Match(l)).Success) { _serial = m.Groups[1].Value; _titulo = m.Groups[2].Value.Trim(); return; }
+        if ((m = ReMontagem().Match(l)).Success) { _pastaJogo = m.Groups[1].Value.Trim().Replace('/', '\\'); return; }
         if ((m = ReDesbloqueio().Match(l)).Success)
         {
             if (int.TryParse(m.Groups[1].Value, out var id) && id is >= 0 and < 1024) _desbloqueios.Add(id);
@@ -142,24 +134,19 @@ public sealed partial class ShadPs4(string raiz, string? chaveHex = null) : IEmu
         return false;
     }
 
-    /// <summary>NPWR em jogo = ficheiros de progresso tocados desde que o core arrancou (so ha um jogo de cada vez)</summary>
+    /// <summary>
+    /// NPWR em jogo = o do PROPRIO jogo que esta a correr (sce_sys\npbind.dat da pasta montada em /app0, ou da pasta
+    /// instalada com o mesmo CUSA). Antes contava qualquer ficheiro de progresso mexido desde o arranque, e assim dava
+    /// para editar os troféus de outro jogo enquanto se jogava este. Sem saber a pasta, nao ha NPWR (nada se verifica).
+    /// </summary>
     IReadOnlyList<string> NpwrEmJogo()
     {
-        var desde = (ArranqueProcesso() ?? DateTime.UtcNow.AddMinutes(-2)).AddSeconds(-5);
-        var l = new List<string>();
-        var home = Path.Combine(Raiz, "home");
-        if (!Directory.Exists(home)) return l;
-        foreach (var u in Directory.EnumerateDirectories(home))
-        {
-            var t = Path.Combine(u, "trophy");
-            if (!Directory.Exists(t)) continue;
-            foreach (var f in Directory.EnumerateFiles(t, "*.xml"))
-            {
-                var n = Path.GetFileNameWithoutExtension(f);
-                if (ReNpwr().IsMatch(n) && File.GetLastWriteTimeUtc(f) >= desde && !l.Contains(n)) l.Add(n);
-            }
-        }
-        return l;
+        string? pasta = _pastaJogo;
+        if (pasta == null || !Directory.Exists(pasta))
+            pasta = _serial == null ? null : JogosCache().FirstOrDefault(d =>
+                Path.GetFileName(d.TrimEnd('\\', '/')).StartsWith(_serial, StringComparison.OrdinalIgnoreCase));
+        var npwr = pasta == null ? null : Trp.NpCommId(pasta);
+        return npwr != null && ReNpwr().IsMatch(npwr) ? [npwr] : [];
     }
 
     /// <summary>

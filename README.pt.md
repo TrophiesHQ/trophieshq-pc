@@ -51,6 +51,15 @@ O Vita3K não escreve os desbloqueios no log, por isso não há prova pelo log. 
 patches do jogo (o nome é o comentário `#` por cima; os de gráficos e desempenho podem ficar) e um ficheiro de
 cheats do jogo (o Vita3K liga e desliga cheats sem escrever no log). Ver `Vita3k.cs`.
 
+### Todos os emuladores
+
+- Só contam os troféus do jogo que está mesmo a correr: o NPWR vem do log do emulador ou da pasta do próprio jogo,
+  não de qualquer ficheiro de troféus que tenha mudado.
+- As linhas do log só contam no canal certo, por isso um título de jogo com texto de desbloqueio não finge nada.
+- Um editor de memória (Cheat Engine, ArtMoney, Squalr…) aberto com um jogo a correr = modo livre. Ver `Memoria.cs`.
+- O site manda para revisão um troféu novo cuja data escrita pelo emulador no ficheiro falte ou esteja a mais de
+  30 minutos da hora em que chegou.
+
 ## Compilar
 
 Precisa do [.NET 10 SDK](https://dotnet.microsoft.com/download).

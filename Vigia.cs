@@ -55,6 +55,13 @@ public sealed class Vigia(IReadOnlyList<IEmulador> emuladores, Api api, Action<s
             var lido = e.Atualizar();
             if (lido != null && jogo == null) { jogo = lido; nomeAtivo = e.Nome; livreAtivo = e.Livre; }
         }
+        // ferramentas que mexem na memoria do jogo (Cheat Engine…): com uma aberta e um jogo a correr, a sessao e modo livre
+        if (jogo != null && Memoria.Abertas() is { Count: > 0 } ferramentas)
+        {
+            foreach (var f in ferramentas) _memoria.Add("memoria:" + f);
+            livreAtivo = [.. livreAtivo, .. _memoria];
+        }
+        else if (jogo == null && agora >= _jogoAte) _memoria.Clear();
         if (jogo != null) { _ultimoJogo = jogo; _jogoAte = agora + Folga; }
         var jogoProgresso = jogo ?? (agora < _jogoAte ? _ultimoJogo : null);
 
@@ -76,8 +83,11 @@ public sealed class Vigia(IReadOnlyList<IEmulador> emuladores, Api api, Action<s
 
         foreach (var e in emuladores)
             foreach (var fonte in e.Fontes())
-                await Processar(fonte, jogoProgresso, agora);
+                await Processar(_memoria.Count == 0 ? fonte : fonte with { Livre = [.. (fonte.Livre ?? []).Union(_memoria)] }, jogoProgresso, agora);
     }
+
+    /// <summary>ferramentas de memoria vistas durante este jogo (ficam ate o jogo fechar: fechar o Cheat Engine nao limpa)</summary>
+    readonly SortedSet<string> _memoria = new(StringComparer.Ordinal);
 
     async Task Processar(FonteTrofeus fonte, JogoAberto? jogoProgresso, DateTime agora)
     {

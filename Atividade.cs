@@ -76,6 +76,7 @@ public static class Atividade
     public static string TextoLivre(string c) =>
         c == "savestate" ? L.T("savestate carregado", "savestate loaded")
         : c == "cheats" ? L.T("gestor de cheats aberto", "cheat manager opened")
+        : c.StartsWith("memoria:") ? L.T($"{c[8..]} aberto (mexe na memória do jogo)", $"{c[8..]} open (edits game memory)")
         : c == "cheats-vita" ? L.T("cheats do Vita3K para este jogo", "Vita3K cheats for this game")
         : c.StartsWith("patches-vita:") ? L.T($"patches do Vita3K: {c[13..]}", $"Vita3K patches: {c[13..]}")
         : c.StartsWith("relogio:") ? $"Clocks scale {c[8..]}%"

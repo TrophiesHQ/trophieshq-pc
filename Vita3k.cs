@@ -28,7 +28,9 @@ public sealed partial class Vita3k(string raiz) : IEmulador
     DateTime _logCriado;
     readonly SortedSet<string> _livre = [];
     public IReadOnlyCollection<string> Livre => _livre;
-    [GeneratedRegex(@"Found (\d+) patches for titleid (\S+)")] private static partial Regex RePatches();
+    [GeneratedRegex(@"^\[[\d:.]+\] \|I\| \[[^\]]*\]: Found (\d+) patches for titleid (\S+)\s*$")] private static partial Regex RePatches();
+    /// <summary>title id do jogo que arrancou (do log): so os troféus DESTE jogo contam como "em jogo"</summary>
+    string? _tid;
     [GeneratedRegex(@"^[A-Z]{4}\d{5}$")] private static partial Regex ReTitleId();
 
     [GeneratedRegex(@"^NPWR\d{5}_\d{2}$")] private static partial Regex ReNpwr();
@@ -72,21 +74,15 @@ public sealed partial class Vita3k(string raiz) : IEmulador
         finally { foreach (var p in ps) p.Dispose(); }
     }
 
-    static DateTime? ArranqueProcesso()
-    {
-        var ps = Process.GetProcessesByName("Vita3K");
-        try
-        {
-            foreach (var p in ps)
-                try { return p.StartTime.ToUniversalTime(); } catch { }
-            return null;
-        }
-        finally { foreach (var p in ps) p.Dispose(); }
-    }
-
     /// <summary>pastas onde pode estar o vita3k.log / patch / cheats: a do exe (pai da pref-path ou do config.yml)</summary>
     IEnumerable<string> PastasBase()
     {
+        // a pasta do Vita3K.exe que esta a correr (o log, patch\ e cheats\ ficam ao lado do exe)
+        var ps = Process.GetProcessesByName("Vita3K");
+        string? exe = null;
+        try { foreach (var p in ps) try { exe ??= Path.GetDirectoryName(p.MainModule?.FileName); } catch { } }
+        finally { foreach (var p in ps) p.Dispose(); }
+        if (exe != null) yield return exe;
         var pai = Path.GetDirectoryName(Raiz.TrimEnd('\\', '/'));
         if (pai != null) yield return pai;
         yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Vita3K", "Vita3K");
@@ -100,9 +96,9 @@ public sealed partial class Vita3k(string raiz) : IEmulador
         try
         {
             var log = Ficheiro("vita3k.log");
-            if (log == null) { _livre.Clear(); return; }
+            if (log == null) { _livre.Clear(); _tid = null; return; }
             var fi = new FileInfo(log);
-            if (fi.CreationTimeUtc != _logCriado || fi.Length < _pos) { _logCriado = fi.CreationTimeUtc; _pos = 0; _resto = ""; _livre.Clear(); }
+            if (fi.CreationTimeUtc != _logCriado || fi.Length < _pos) { _logCriado = fi.CreationTimeUtc; _pos = 0; _resto = ""; _livre.Clear(); _tid = null; }
             if (fi.Length <= _pos) return;
             using var fs = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             fs.Seek(_pos, SeekOrigin.Begin);
@@ -121,7 +117,8 @@ public sealed partial class Vita3k(string raiz) : IEmulador
                 // um jogo novo a arrancar: as ajudas contam-se de novo
                 _livre.Clear();
                 var tid = m.Groups[2].Value.Trim().ToUpperInvariant();
-                if (!ReTitleId().IsMatch(tid)) continue;
+                _tid = ReTitleId().IsMatch(tid) ? tid : null;
+                if (_tid == null) continue;
                 foreach (var c in AjudasDoJogo(tid, int.TryParse(m.Groups[1].Value, out var k) ? k : 0)) _livre.Add(c);
             }
         }
@@ -190,10 +187,14 @@ public sealed partial class Vita3k(string raiz) : IEmulador
     public JogoAberto? Atualizar()
     {
         LerLog();
-        var desde = (ArranqueProcesso() ?? DateTime.UtcNow.AddMinutes(-2)).AddSeconds(-5);
+        // NPWR em jogo = os do PROPRIO jogo que arrancou (ux0\app\<TID>\sce_sys\trophy\NPWR…). Antes contava
+        // qualquer TROPUSR.DAT mexido desde o arranque, e dava para editar os troféus de outro jogo a jogar este.
+        if (_tid == null) return null;
         var npwrs = new List<string>();
-        foreach (var (npwr, data) in PastasData())
-            if (File.Exists(data) && File.GetLastWriteTimeUtc(data) >= desde && !npwrs.Contains(npwr)) npwrs.Add(npwr);
+        var trp = Path.Combine(Raiz, "ux0", "app", _tid, "sce_sys", "trophy");
+        if (Directory.Exists(trp))
+            foreach (var d in Directory.EnumerateDirectories(trp))
+                if (Path.GetFileName(d) is var n && ReNpwr().IsMatch(n) && !npwrs.Contains(n)) npwrs.Add(n);
         if (npwrs.Count == 0) return null;
         var titulo = Titulo(npwrs[0]) ?? npwrs[0];
         return new JogoAberto(npwrs[0], titulo, npwrs);
