@@ -116,7 +116,10 @@ sealed class Bandeja : ApplicationContext
                   $"{t.Nome} ({jogo}) was unlocked outside the game and doesn't count. Reset the game's trophies in the emulator and earn it by playing."), ToolTipIcon.Warning), null),
             (t, jogo) => _ui.Post(_ => _icone.ShowBalloonTip(12000, T("⚠ Troféu não conta (modo livre)", "⚠ Trophy doesn't count (free mode)"),
                 T($"{t.Nome} ({jogo}) foi ganho com savestate, cheats ou patches. Para contar, repõe os troféus do jogo e ganha-o sem ajudas.",
-                  $"{t.Nome} ({jogo}) was earned with a savestate, cheats or patches. To count, reset the game's trophies and earn it without help."), ToolTipIcon.Warning), null));
+                  $"{t.Nome} ({jogo}) was earned with a savestate, cheats or patches. To count, reset the game's trophies and earn it without help."), ToolTipIcon.Warning), null),
+            (t, jogo) => _ui.Post(_ => _icone.ShowBalloonTip(12000, T("⚠ Troféu não conta", "⚠ Trophy doesn't count"),
+                T($"{t.Nome} ({jogo}): {t.Motivo}. Repõe o troféu e volta a ganhá-lo com a app aberta.",
+                  $"{t.Nome} ({jogo}): {t.MotivoEn ?? t.Motivo}. Reset the trophy and earn it again with the app open."), ToolTipIcon.Warning), null));
         Registo.Escrever($"arranque: site {_cfg.Api}, conta {_cfg.Utilizador}, emuladores: {string.Join(", ", emuladores.Select(e => e.Nome))}");
         Task.Run(async () =>
         {

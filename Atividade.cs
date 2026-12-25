@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace ConquistasPC;
 
-public enum TipoEvento { Verificado, Batota, Rejeitado, Historico, Revisao, Rede, Info, Livre }
+public enum TipoEvento { Verificado, Batota, Rejeitado, Historico, Revisao, Rede, Info, Livre, NaoConta }
 
 /// <summary>uma linha da atividade (o que a app fez e o que o site respondeu)</summary>
 public sealed record Evento(DateTime Quando, TipoEvento Tipo, string Texto, string? Npwr = null);

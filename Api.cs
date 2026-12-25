@@ -15,7 +15,9 @@ public sealed class Recusado(HttpStatusCode estado, string mensagem) : Exception
 
 public sealed record Verificado(string Npwr, int Trofeu, string Nome, int Pontos);
 public sealed record Detetado(int Trofeu, string Estado, string? Suspeito);
-public sealed record RespostaProgresso(bool Fotografia, int Ganhos, List<Verificado>? Verificados, List<Detetado>? Detetados = null, List<Verificado>? Batota = null, List<Verificado>? Livre = null);
+/// <summary>troféu rejeitado por uma verificação automática do servidor (sem sinal de vida, app antiga, datas…): não conta</summary>
+public sealed record NaoConta(string Npwr, int Trofeu, string Nome, int Pontos, string Motivo, string? MotivoEn = null);
+public sealed record RespostaProgresso(bool Fotografia, int Ganhos, List<Verificado>? Verificados, List<Detetado>? Detetados = null, List<Verificado>? Batota = null, List<Verificado>? Livre = null, List<NaoConta>? NaoConta = null);
 public sealed record RespostaCatalogo(string? Titulo, int Conquistas, List<string>? Faltam);
 
 /// <summary>Fala com o site: as mesmas rotas que o vigia da PS5 usa (/api/vigia/...).</summary>

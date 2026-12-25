@@ -226,6 +226,7 @@ sealed class JanelaAtividade : Form
                 TipoEvento.Rejeitado => (T("✕ Rejeitado", "✕ Rejected"), Vermelho),
                 TipoEvento.Revisao => (T("⏳ Em revisão", "⏳ Under review"), Laranja),
                 TipoEvento.Livre => (T("⚠ Modo livre", "⚠ Free mode"), Laranja),
+                TipoEvento.NaoConta => (T("⚠ Não conta", "⚠ Doesn't count"), Laranja),
                 TipoEvento.Historico => (T("⏱ Histórico", "⏱ Historical"), Cinza),
                 TipoEvento.Rede => (T("📡 Ligação", "📡 Connection"), Cinza),
                 _ => (T("ℹ Info", "ℹ Info"), Cinza),

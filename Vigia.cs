@@ -6,7 +6,7 @@ namespace ConquistasPC;
 ///  - 1.a vez que ve um jogo: tira a "fotografia" e o que ja estava ganho fica historico;
 ///  - troféu novo com o jogo desse NPWR aberto no emulador: verificado; senao: rejeitado.
 /// </summary>
-public sealed class Vigia(IReadOnlyList<IEmulador> emuladores, Api api, Action<string> estado, Action<Verificado, string> trofeu, Action<Verificado, string>? batota = null, Action<Verificado, string>? livre = null)
+public sealed class Vigia(IReadOnlyList<IEmulador> emuladores, Api api, Action<string> estado, Action<Verificado, string> trofeu, Action<Verificado, string>? batota = null, Action<Verificado, string>? livre = null, Action<NaoConta, string>? naoConta = null)
 {
     readonly Dictionary<string, (long Tam, DateTime Mudou)> _vistos = [];
     readonly HashSet<string> _catalogos = [];
@@ -117,9 +117,10 @@ public sealed class Vigia(IReadOnlyList<IEmulador> emuladores, Api api, Action<s
         var batotas = (r.Batota ?? []).Select(b => b.Trofeu).ToHashSet();
         var verificados = (r.Verificados ?? []).Select(v => v.Trofeu).ToHashSet();
         batotas.UnionWith((r.Livre ?? []).Select(b => b.Trofeu));
+        batotas.UnionWith((r.NaoConta ?? []).Select(b => b.Trofeu));
         foreach (var d in r.Detetados ?? [])
         {
-            if (d.Suspeito != null) Registo.Escrever($"{fonte.Npwr}: troféu {d.Trofeu} em revisão ({d.Suspeito})");
+            if (d.Suspeito != null && d.Estado == "verificado") Registo.Escrever($"{fonte.Npwr}: troféu {d.Trofeu} conta, marcado para o administrador ({d.Suspeito})");
             if (d.Estado != "rejeitado" || batotas.Contains(d.Trofeu) || verificados.Contains(d.Trofeu)) continue;
             Atividade.Registar(d.Suspeito != null ? TipoEvento.Revisao : TipoEvento.Rejeitado, d.Suspeito != null
                 ? L.T($"{titulo}: troféu #{d.Trofeu} à espera do administrador ({d.Suspeito})", $"{titulo}: trophy #{d.Trofeu} waiting for the administrator ({d.Suspeito})")
@@ -130,6 +131,13 @@ public sealed class Vigia(IReadOnlyList<IEmulador> emuladores, Api api, Action<s
             Registo.Escrever($"{fonte.Npwr}: troféu {t.Trofeu} NÃO aceite: desbloqueado fora do jogo ({t.Nome})");
             Atividade.Registar(TipoEvento.Batota, L.T($"{t.Nome} ({titulo}) não aceite — desbloqueado fora do jogo", $"{t.Nome} ({titulo}) not accepted — unlocked outside the game"), fonte.Npwr);
             batota?.Invoke(t, titulo);
+        }
+        foreach (var t in r.NaoConta ?? [])
+        {
+            var motivo = L.T(t.Motivo, t.MotivoEn ?? t.Motivo);
+            Registo.Escrever($"{fonte.Npwr}: troféu {t.Trofeu} não conta: {t.Motivo} ({t.Nome})");
+            Atividade.Registar(TipoEvento.NaoConta, L.T($"{t.Nome} ({titulo}) não conta — {motivo}", $"{t.Nome} ({titulo}) doesn't count — {motivo}"), fonte.Npwr);
+            naoConta?.Invoke(t, titulo);
         }
         foreach (var t in r.Livre ?? [])
         {
